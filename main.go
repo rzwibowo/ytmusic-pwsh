@@ -102,11 +102,11 @@ func main() {
 		if !p.execute(command) {
 			break
 		}
-		
+
 		if cleared && p.autoThumbnail && p.currentSong != nil && command != "thumbnail" && command != "now" && command != "quit" {
 			p.showThumbnail()
 		}
-		
+
 		p.cleanCache()
 	}
 	fmt.Println("\nBye...")
@@ -304,14 +304,9 @@ func (p *player) playSearchResult(raw string) {
 		return
 	}
 	song := p.searchResults[index]
-	for i := range p.playlist {
-		if p.playlist[i].ID == song.ID {
-			p.playSong(i)
-			return
-		}
-	}
-	p.playlist = append(p.playlist, song)
-	p.playSong(len(p.playlist) - 1)
+	p.playlist, p.currentSource, p.currentSong, p.currentIndex, p.queue = []Song{song}, nil, nil, -1, nil
+	p.savePlaylist()
+	p.playSong(0)
 }
 
 func (p *player) queueSearchResult(raw string) {

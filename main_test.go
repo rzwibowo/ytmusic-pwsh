@@ -2,6 +2,9 @@ package main
 
 import (
 	"image"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -184,5 +187,42 @@ func TestIsYtDlpLoginRequired(t *testing.T) {
 		if got := isYtDlpLoginRequired(tc.message); got != tc.want {
 			t.Errorf("isYtDlpLoginRequired(%q) = %v, want %v", tc.message, got, tc.want)
 		}
+	}
+}
+
+func TestPlaySearchResultClearsPlaylist(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "s2.webm"), []byte("audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	p := &player{
+		cfg: Config{
+			HTTPPort: srv.Listener.Addr().(*net.TCPAddr).Port,
+			DataDir:  dir,
+			CacheDir: dir,
+		},
+		httpClient:    srv.Client(),
+		playlist:      []Song{{ID: "old1", Title: "Old 1"}, {ID: "s2", Title: "Old Copy"}, {ID: "old3", Title: "Old 3"}},
+		queue:         []Song{{ID: "old3", Title: "Old 3"}},
+		currentSource: &PlaylistSource{ID: "PL123", Title: "Loaded"},
+		searchResults: []Song{{ID: "s1", Title: "Search 1"}, {ID: "s2", Title: "Search 2"}},
+	}
+
+	p.playSearchResult("2")
+
+	if len(p.playlist) != 1 || p.playlist[0].ID != "s2" {
+		t.Fatalf("playlist = %#v, want single search song s2", p.playlist)
+	}
+	if p.currentIndex != 0 || p.currentSong == nil || p.currentSong.ID != "s2" {
+		t.Fatalf("currentIndex=%d currentSong=%#v, want 0 and s2", p.currentIndex, p.currentSong)
+	}
+	if p.currentSource != nil || len(p.queue) != 0 {
+		t.Fatalf("currentSource=%#v queue=%#v, want nil and empty", p.currentSource, p.queue)
 	}
 }
