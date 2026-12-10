@@ -81,8 +81,8 @@ func (p *player) showThumbnail() {
 	}
 	width := clamp(p.cfg.ThumbnailWidth, 8, maxInt(8, terminalWidth()-2))
 	availableRows := maxInt(4, terminalHeight()-p.expectedStatusLinesCount()-8)
-	fmt.Printf("\nThumbnail: %s\n", song.nowPlayingTitle())
-	renderThumbnail(img, width, availableRows)
+	fmt.Printf("\n%s\n", colorText(p.theme().accent, "Thumbnail: "+song.nowPlayingTitle()))
+	renderThumbnail(img, width, availableRows, p.orangeMode)
 }
 
 func (p *player) showSearchThumbnail(raw string) {
@@ -97,10 +97,10 @@ func (p *player) showSearchThumbnail(raw string) {
 		fmt.Println("Could not load thumbnail:", err)
 		return
 	}
-	fmt.Printf("\nThumbnail: %s\n", song.Title)
+	fmt.Printf("\n%s\n", colorText(p.theme().accent, "Thumbnail: "+song.Title))
 	width := clamp(p.cfg.ThumbnailWidth, 8, maxInt(8, terminalWidth()-2))
 	availableRows := maxInt(4, terminalHeight()-p.expectedStatusLinesCount()-8)
-	renderThumbnail(img, width, availableRows)
+	renderThumbnail(img, width, availableRows, p.orangeMode)
 }
 
 func (p *player) fetchThumbnailImage(videoID string) (image.Image, error) {
@@ -120,16 +120,24 @@ func (p *player) fetchThumbnailImage(videoID string) (image.Image, error) {
 	return img, err
 }
 
-func renderThumbnail(img image.Image, width, rows int) {
+func thumbnailPixelRGB(c interface{ RGBA() (uint32, uint32, uint32, uint32) }, orangeMode bool) (uint8, uint8, uint8) {
+	r, g, b, _ := c.RGBA()
+	r8, g8, b8 := uint8(r>>8), uint8(g>>8), uint8(b>>8)
+	if !orangeMode {
+		return r8, g8, b8
+	}
+	lum := (299*int(r8) + 587*int(g8) + 114*int(b8)) / 1000
+	return uint8(lum), uint8(lum * 48 / 100), uint8(lum * 5 / 100)
+}
+
+func renderThumbnail(img image.Image, width, rows int, orangeMode bool) {
 	width, pixelHeight := thumbnailRenderSize(img.Bounds(), width, rows)
 	for y := 0; y < pixelHeight; y += 2 {
 		for x := 0; x < width; x++ {
-			top := sampleImage(img, x, y, width, pixelHeight)
-			bottom := sampleImage(img, x, y+1, width, pixelHeight)
-			tr, tg, tb, _ := top.RGBA()
-			br, bg, bb, _ := bottom.RGBA()
+			tr, tg, tb := thumbnailPixelRGB(sampleImage(img, x, y, width, pixelHeight), orangeMode)
+			br, bg, bb := thumbnailPixelRGB(sampleImage(img, x, y+1, width, pixelHeight), orangeMode)
 			fmt.Printf("\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm▀",
-				tr>>8, tg>>8, tb>>8, br>>8, bg>>8, bb>>8)
+				tr, tg, tb, br, bg, bb)
 		}
 		fmt.Print("\x1b[0m\n")
 	}
@@ -278,8 +286,11 @@ func (p *player) showLyrics() {
 	if lyrics == "" {
 		lyrics = timeTag.ReplaceAllString(result.SyncedLyrics, "")
 	}
-	fmt.Printf("\n%s - %s\n\n%s\n\nLyrics provided by LRCLIB\n",
-		result.TrackName, result.ArtistName, strings.TrimSpace(lyrics))
+	t := p.theme()
+	fmt.Printf("\n%s\n\n%s\n\n%s\n",
+		colorText(t.accent, result.TrackName+" - "+result.ArtistName),
+		colorText(t.text, strings.TrimSpace(lyrics)),
+		colorText(t.lyricDim, "Lyrics provided by LRCLIB"))
 }
 
 func (p *player) fetchLyricsSilent(song *Song) {

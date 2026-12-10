@@ -2,11 +2,13 @@ package main
 
 import (
 	"image"
+	"image/color"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -259,5 +261,56 @@ func TestYtDlpCommonArgs(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("ytDlpCommonArgs()[%d] = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+func TestWalkmanOrangeStatusLines(t *testing.T) {
+	p := &player{
+		orangeMode:   true,
+		currentIndex: 3,
+		playlist:     make([]Song, 28),
+		currentSong:  &Song{Title: "I do know why...", Artist: "Nelixon"},
+	}
+	status := &vlcStatus{State: "playing", Position: .5, Time: 45, Length: 93}
+	lines := p.statusLines(status, 60)
+	if len(lines) != p.expectedStatusLinesCount() || len(lines) != 5 {
+		t.Fatalf("len(statusLines) = %d, expected = %d (want 5)", len(lines), p.expectedStatusLinesCount())
+	}
+	if !strings.Contains(lines[0], "W. WALKMAN") || !strings.Contains(lines[0], "04/28") {
+		t.Fatalf("walkman header line = %q", lines[0])
+	}
+	if !strings.HasPrefix(lines[1], "▶ PLAYING |") {
+		t.Fatalf("status title line = %q, want prefix '▶ PLAYING |'", lines[1])
+	}
+
+	p.showSyncedLyrics = true
+	linesWithLyrics := p.statusLines(status, 60)
+	if len(linesWithLyrics) != p.expectedStatusLinesCount() || len(linesWithLyrics) != 8 {
+		t.Fatalf("len(statusLines with lyrics) = %d, expected = %d (want 8)", len(linesWithLyrics), p.expectedStatusLinesCount())
+	}
+}
+
+func TestThemeCommands(t *testing.T) {
+	p := &player{cfg: Config{DataDir: t.TempDir()}}
+	if !p.execute("theme orange") || !p.orangeMode {
+		t.Fatalf("theme orange: orangeMode = %v, want true", p.orangeMode)
+	}
+	if !p.execute("theme default") || p.orangeMode {
+		t.Fatalf("theme default: orangeMode = %v, want false", p.orangeMode)
+	}
+	if !p.execute("__toggle_theme") || !p.orangeMode {
+		t.Fatalf("__toggle_theme: orangeMode = %v, want true", p.orangeMode)
+	}
+}
+
+func TestThumbnailPixelRGBOrangeMode(t *testing.T) {
+	c := color.RGBA{R: 100, G: 150, B: 200, A: 255}
+	r, g, b := thumbnailPixelRGB(c, false)
+	if r != 100 || g != 150 || b != 200 {
+		t.Fatalf("default RGB = (%d,%d,%d), want (100,150,200)", r, g, b)
+	}
+	r, g, b = thumbnailPixelRGB(c, true)
+	if !(r > g && g > b) {
+		t.Fatalf("orange RGB = (%d,%d,%d), want amber tint (r > g > b)", r, g, b)
 	}
 }

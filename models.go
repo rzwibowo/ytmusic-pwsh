@@ -30,6 +30,7 @@ type savedState struct {
 	AutoRecommend    bool `json:"AutoRecommend"`
 	ShowSyncedLyrics bool `json:"ShowSyncedLyrics"`
 	AutoThumbnail    bool `json:"AutoThumbnail"`
+	OrangeMode       bool `json:"OrangeMode"`
 	CurrentIndex     int  `json:"CurrentIndex"`
 }
 

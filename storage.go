@@ -36,6 +36,7 @@ func (p *player) restore() {
 		p.autoRecommend = state.AutoRecommend
 		p.showSyncedLyrics = state.ShowSyncedLyrics
 		p.autoThumbnail = state.AutoThumbnail
+		p.orangeMode = state.OrangeMode
 	}
 	p.restoreLibrary()
 }
@@ -52,6 +53,7 @@ func (p *player) saveState() {
 		AutoRecommend:    p.autoRecommend,
 		ShowSyncedLyrics: p.showSyncedLyrics,
 		AutoThumbnail:    p.autoThumbnail,
+		OrangeMode:       p.orangeMode,
 		CurrentIndex:     p.currentIndex,
 	}
 	if err := writeJSON(filepath.Join(p.cfg.DataDir, "state.json"), state); err != nil {

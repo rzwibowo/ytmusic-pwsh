@@ -35,6 +35,7 @@ type player struct {
 	lyricsLoading    bool
 	showSyncedLyrics bool
 	autoThumbnail    bool
+	orangeMode       bool
 }
 
 func main() {
@@ -85,17 +86,25 @@ func main() {
 	p.mediaCommands = make(chan string, 4)
 	go listenMediaKeys(p.mediaCommands)
 
-	setConsoleTitle("ytplayer go")
-	fmt.Printf("\n========================================\n ytplayer go\n========================================\nVLC HTTP port: %d\n", cfg.HTTPPort)
-	fmt.Println("Media keys: global Play/Pause, Stop, Next, Prev active")
-	showHelp()
+	if p.orangeMode {
+		t := p.theme()
+		setConsoleTitle("W. Walkman — ytplayer go")
+		fmt.Println(colorText(t.accent, "\n========================================\n W. WALKMAN ORANGE MODE — ytplayer go\n========================================"))
+		fmt.Println(colorText(t.text, fmt.Sprintf("VLC HTTP port: %d", cfg.HTTPPort)))
+		fmt.Println(colorText(t.text, "Media keys: global Play/Pause, Stop, Next, Prev active"))
+	} else {
+		setConsoleTitle("ytplayer go")
+		fmt.Printf("\n========================================\n ytplayer go\n========================================\nVLC HTTP port: %d\n", cfg.HTTPPort)
+		fmt.Println("Media keys: global Play/Pause, Stop, Next, Prev active")
+	}
+	p.showHelp()
 	for {
 		command := p.readCommand(input)
 		if command == "" {
 			continue
 		}
 		cleared := false
-		if !strings.HasPrefix(command, "__") || command == "__playlist_up" || command == "__playlist_down" || command == "__toggle_lyrics" || command == "__toggle_autothumbnail" || command == "__toggle_playback" {
+		if !strings.HasPrefix(command, "__") || command == "__playlist_up" || command == "__playlist_down" || command == "__toggle_lyrics" || command == "__toggle_autothumbnail" || command == "__toggle_playback" || command == "__toggle_theme" {
 			clearScreen()
 			cleared = true
 		}
@@ -136,7 +145,7 @@ func (p *player) execute(command string) bool {
 	case lower == "quit":
 		return false
 	case lower == "help":
-		showHelp()
+		p.showHelp()
 	case lower == "__playlist_up":
 		p.showPlaylistWindow(true)
 	case lower == "__playlist_down":
@@ -165,6 +174,26 @@ func (p *player) execute(command string) bool {
 		} else {
 			fmt.Println("Auto Thumbnail (F9): OFF")
 		}
+	case lower == "__toggle_theme" || lower == "theme":
+		p.orangeMode = !p.orangeMode
+		p.saveState()
+		if p.orangeMode {
+			setConsoleTitle("W. Walkman — ytplayer go")
+			fmt.Println(colorText(p.theme().accent, "Walkman Orange Mode (F10): ON"))
+		} else {
+			setConsoleTitle("ytplayer go")
+			fmt.Println("Walkman Orange Mode (F10): OFF (Default)")
+		}
+	case lower == "theme orange" || lower == "theme walkman":
+		p.orangeMode = true
+		p.saveState()
+		setConsoleTitle("W. Walkman — ytplayer go")
+		fmt.Println(colorText(p.theme().accent, "Theme: Walkman Orange Mode (ON)"))
+	case lower == "theme default":
+		p.orangeMode = false
+		p.saveState()
+		setConsoleTitle("ytplayer go")
+		fmt.Println("Theme: Default")
 	case lower == "__toggle_shuffle":
 		p.shuffle = !p.shuffle
 		p.saveState()
@@ -217,19 +246,19 @@ func (p *player) execute(command string) bool {
 		}
 	case strings.HasPrefix(lower, "searchplay "):
 		p.searchResults = p.searchYouTube(argumentAfter(command, "searchplay "))
-		showSongs(p.searchResults)
+		p.showSongs(p.searchResults)
 		if len(p.searchResults) > 0 {
 			p.playSearchResult("1")
 		}
 	case strings.HasPrefix(lower, "searchqueue "):
 		p.searchResults = p.searchYouTube(argumentAfter(command, "searchqueue "))
-		showSongs(p.searchResults)
+		p.showSongs(p.searchResults)
 		if len(p.searchResults) > 0 {
 			p.queueSearchResult("1")
 		}
 	case strings.HasPrefix(lower, "search "):
 		p.searchResults = p.searchYouTube(argumentAfter(command, "search "))
-		showSongs(p.searchResults)
+		p.showSongs(p.searchResults)
 		if len(p.searchResults) > 0 {
 			fmt.Println("\nUse: plays <number>\nOr : queues <number>\nOr : thumbs <number>")
 		}
@@ -345,7 +374,7 @@ func (p *player) showQueue() {
 		return
 	}
 	fmt.Println()
-	showSongs(p.queue)
+	p.showSongs(p.queue)
 }
 
 func (p *player) pause() {
@@ -453,6 +482,8 @@ func baseCommands() []string {
 		"shuffle off",
 		"autorec on",
 		"autorec off",
+		"theme orange",
+		"theme default",
 		"status",
 		"lyrics",
 		"thumbnail",

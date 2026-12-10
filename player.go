@@ -26,8 +26,14 @@ func (p *player) playSong(index int) {
 		go p.fetchLyricsSilent(&song)
 	}
 	nowTitle := song.nowPlayingTitle()
-	setConsoleTitle("▶️ " + nowTitle + " — ytplayer go")
-	fmt.Printf("\nNow Playing:\n%s\n", nowTitle)
+	if p.orangeMode {
+		t := p.theme()
+		setConsoleTitle("▶ " + nowTitle + " — W. Walkman")
+		fmt.Printf("\n%s\n%s\n", colorText(t.accent, "Now Playing:"), colorText(t.playing, nowTitle))
+	} else {
+		setConsoleTitle("▶️ " + nowTitle + " — ytplayer go")
+		fmt.Printf("\nNow Playing:\n%s\n", nowTitle)
+	}
 	cached := p.cacheFile(song.ID)
 	if cached != "" {
 		now := time.Now()
