@@ -30,6 +30,7 @@ type player struct {
 	vlcProcess       *exec.Cmd
 	console          *consoleInput
 	mediaCommands    chan string
+	windowsMedia     *windowsMediaSession
 	autoAdvanceArmed bool
 	currentLyrics    []LyricLine
 	lyricsLoading    bool
@@ -85,6 +86,8 @@ func main() {
 	p.console = input
 	p.mediaCommands = make(chan string, 4)
 	go listenMediaKeys(p.mediaCommands)
+	p.windowsMedia = startWindowsMediaSession(p.mediaCommands)
+	defer p.windowsMedia.close()
 
 	if p.orangeMode {
 		t := p.theme()
@@ -200,6 +203,8 @@ func (p *player) execute(command string) bool {
 		fmt.Println("Shuffle", onOff(p.shuffle))
 	case lower == "__toggle_playback":
 		p.togglePlayback()
+	case lower == "__media_play":
+		p.mediaPlay()
 	case lower == "__seek_forward":
 		p.seek(10)
 	case lower == "__seek_backward":
@@ -289,6 +294,7 @@ func (p *player) execute(command string) bool {
 		_ = p.vlcRequest("pl_stop", nil)
 		setConsoleTitle("⏹️ ytplayer go")
 		fmt.Println("Stopped")
+		p.updateWindowsMedia("stopped")
 	case lower == "next":
 		p.nextSong()
 	case lower == "prev":
@@ -387,6 +393,7 @@ func (p *player) pause() {
 	title := p.currentTitle()
 	setConsoleTitle("⏸️ " + title + " — ytplayer go")
 	fmt.Println("Paused:", title)
+	p.updateWindowsMedia("paused")
 }
 
 func (p *player) resume() {
@@ -399,6 +406,7 @@ func (p *player) resume() {
 	title := p.currentTitle()
 	setConsoleTitle("▶️ " + title + " — ytplayer go")
 	fmt.Println("Playing:", title)
+	p.updateWindowsMedia("playing")
 }
 
 func (p *player) showStatus() {

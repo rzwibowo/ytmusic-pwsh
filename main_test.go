@@ -314,3 +314,20 @@ func TestThumbnailPixelRGBOrangeMode(t *testing.T) {
 		t.Fatalf("orange RGB = (%d,%d,%d), want amber tint (r > g > b)", r, g, b)
 	}
 }
+
+func TestSongMediaMetadata(t *testing.T) {
+	title, artist := (Song{Title: "Official Video", Channel: "Label", Artist: "Nelixon", Track: "I do know why..."}).mediaMetadata()
+	if title != "I do know why..." || artist != "Nelixon" {
+		t.Fatalf("Track+Artist = (%q, %q), want (I do know why..., Nelixon)", title, artist)
+	}
+
+	title, artist = (Song{Title: "Fallback Song", Channel: "Channel Name"}).mediaMetadata()
+	if title != "Fallback Song" || artist != "Channel Name" {
+		t.Fatalf("Title+Channel = (%q, %q), want (Fallback Song, Channel Name)", title, artist)
+	}
+
+	title, artist = (Song{Title: "Only Title"}).mediaMetadata()
+	if title != "Only Title" || artist != "" {
+		t.Fatalf("Only Title = (%q, %q), want (Only Title, \"\")", title, artist)
+	}
+}

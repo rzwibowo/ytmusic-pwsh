@@ -546,6 +546,9 @@ func (p *player) readCommand(input *consoleInput) string {
 				fmt.Print(strings.Repeat("\n", linesCount), p.promptLabel(), colorText(p.theme().text, string(buffer)))
 			}
 			status, _ := p.getVLCStatus()
+			if status != nil && p.currentSong != nil {
+				p.updateWindowsMedia(status.State)
+			}
 			if status != nil && status.State == "playing" {
 				refresh = 750 * time.Millisecond
 			} else {

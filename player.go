@@ -60,8 +60,27 @@ func (p *player) playSong(index int) {
 			p.backgroundCache(song.ID)
 		}
 	}
+	p.updateWindowsMedia("playing")
 	p.preloadNext()
 	p.saveState()
+}
+
+func (p *player) mediaPlay() {
+	status, err := p.getVLCStatus()
+	if err == nil && status.State == "playing" {
+		return
+	}
+	if err == nil && status.State == "paused" {
+		p.resume()
+		return
+	}
+	if p.currentIndex >= 0 {
+		p.playSong(p.currentIndex)
+	} else if len(p.playlist) > 0 {
+		p.playSong(0)
+	} else {
+		fmt.Println("Playlist is empty")
+	}
 }
 
 func (p *player) togglePlayback() {
@@ -76,11 +95,13 @@ func (p *player) togglePlayback() {
 		title := p.currentTitle()
 		setConsoleTitle("⏸️ " + title + " — ytplayer go")
 		fmt.Println("Paused:", title)
+		p.updateWindowsMedia("paused")
 	case "paused":
 		_ = p.vlcRequest("pl_pause", nil)
 		title := p.currentTitle()
 		setConsoleTitle("▶️ " + title + " — ytplayer go")
 		fmt.Println("Playing:", title)
+		p.updateWindowsMedia("playing")
 	default:
 		if p.currentIndex >= 0 {
 			p.playSong(p.currentIndex)
@@ -348,6 +369,30 @@ func (p *player) currentTitle() string {
 		return "Nothing playing"
 	}
 	return p.currentSong.nowPlayingTitle()
+}
+
+func (p *player) updateWindowsMedia(state string) {
+	if p.windowsMedia == nil {
+		return
+	}
+	if p.currentSong == nil {
+		p.windowsMedia.update("", "", "stopped")
+		return
+	}
+	title, artist := p.currentSong.mediaMetadata()
+	p.windowsMedia.update(title, artist, state)
+}
+
+func (s Song) mediaMetadata() (string, string) {
+	title := strings.TrimSpace(s.Track)
+	if title == "" {
+		title = strings.TrimSpace(s.Title)
+	}
+	artist := strings.TrimSpace(s.Artist)
+	if artist == "" {
+		artist = strings.TrimSpace(s.Channel)
+	}
+	return title, artist
 }
 
 func (s Song) nowPlayingTitle() string {
