@@ -60,7 +60,7 @@ func (p *player) playSong(index int) {
 			p.backgroundCache(song.ID)
 		}
 	}
-	p.updateWindowsMedia("playing")
+	p.updateWindowsMediaTimeline("playing", 0, 0)
 	p.preloadNext()
 	p.saveState()
 }
@@ -372,15 +372,23 @@ func (p *player) currentTitle() string {
 }
 
 func (p *player) updateWindowsMedia(state string) {
+	if state == "stopped" {
+		p.updateWindowsMediaTimeline(state, 0, 0)
+		return
+	}
+	p.updateWindowsMediaTimeline(state, -1, -1)
+}
+
+func (p *player) updateWindowsMediaTimeline(state string, positionSec, lengthSec int) {
 	if p.windowsMedia == nil {
 		return
 	}
 	if p.currentSong == nil {
-		p.windowsMedia.update("", "", "stopped")
+		p.windowsMedia.update("", "", "stopped", 0, 0)
 		return
 	}
 	title, artist := p.currentSong.mediaMetadata()
-	p.windowsMedia.update(title, artist, state)
+	p.windowsMedia.update(title, artist, state, positionSec, lengthSec)
 }
 
 func (s Song) mediaMetadata() (string, string) {

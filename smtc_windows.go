@@ -15,6 +15,15 @@ import (
 const (
 	roInitSingleThreaded = 0
 
+	smtcAppUserModelID = "ytplayer.go"
+	smtcAppDisplayName = "ytplayer go"
+	ticksPerSecond     = int64(10_000_000)
+
+	hkeyCurrentUser = uintptr(0x80000001)
+	keySetValue     = 0x0002
+	keyCreateSubKey = 0x0004
+	regSZ           = 1
+
 	wmClose      = 0x0010
 	wmDestroy    = 0x0002
 	wmSMTCUpdate = 0x8001
@@ -34,21 +43,28 @@ const (
 )
 
 var (
-	combase                       = syscall.NewLazyDLL("combase.dll")
-	procRoInitialize              = combase.NewProc("RoInitialize")
-	procRoUninitialize            = combase.NewProc("RoUninitialize")
-	procRoGetActivationFactory    = combase.NewProc("RoGetActivationFactory")
-	procWindowsCreateString       = combase.NewProc("WindowsCreateString")
-	procWindowsDeleteString       = combase.NewProc("WindowsDeleteString")
-	procRegisterClassExW          = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW           = user32.NewProc("CreateWindowExW")
-	procDestroyWindow             = user32.NewProc("DestroyWindow")
-	procDefWindowProcW            = user32.NewProc("DefWindowProcW")
-	procPostMessageW              = user32.NewProc("PostMessageW")
-	procPostQuitMessage           = user32.NewProc("PostQuitMessage")
-	procTranslateMessage          = user32.NewProc("TranslateMessage")
-	procDispatchMessageW          = user32.NewProc("DispatchMessageW")
-	procGetModuleHandleW          = kernel32.NewProc("GetModuleHandleW")
+	combase                                    = syscall.NewLazyDLL("combase.dll")
+	procRoInitialize                           = combase.NewProc("RoInitialize")
+	procRoUninitialize                         = combase.NewProc("RoUninitialize")
+	procRoGetActivationFactory                 = combase.NewProc("RoGetActivationFactory")
+	procRoActivateInstance                     = combase.NewProc("RoActivateInstance")
+	procWindowsCreateString                    = combase.NewProc("WindowsCreateString")
+	procWindowsDeleteString                    = combase.NewProc("WindowsDeleteString")
+	shell32                                    = syscall.NewLazyDLL("shell32.dll")
+	procSetCurrentProcessExplicitAppUserModelID = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
+	advapi32                                   = syscall.NewLazyDLL("advapi32.dll")
+	procRegCreateKeyExW                        = advapi32.NewProc("RegCreateKeyExW")
+	procRegSetValueExW                         = advapi32.NewProc("RegSetValueExW")
+	procRegCloseKey                            = advapi32.NewProc("RegCloseKey")
+	procRegisterClassExW                       = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW                        = user32.NewProc("CreateWindowExW")
+	procDestroyWindow                          = user32.NewProc("DestroyWindow")
+	procDefWindowProcW                         = user32.NewProc("DefWindowProcW")
+	procPostMessageW                           = user32.NewProc("PostMessageW")
+	procPostQuitMessage                        = user32.NewProc("PostQuitMessage")
+	procTranslateMessage                       = user32.NewProc("TranslateMessage")
+	procDispatchMessageW                       = user32.NewProc("DispatchMessageW")
+	procGetModuleHandleW                       = kernel32.NewProc("GetModuleHandleW")
 )
 
 type windowsGUID struct {
@@ -63,6 +79,8 @@ var (
 	iidIAgileObject               = windowsGUID{0x94EA2B94, 0xE9CC, 0x49E0, [8]byte{0xC0, 0xFF, 0xEE, 0x64, 0xCA, 0x8F, 0x5B, 0x90}}
 	iidSMTCInterop                = windowsGUID{0xDDB0472D, 0xC911, 0x4A1F, [8]byte{0x86, 0xD9, 0xDC, 0x3D, 0x71, 0xA9, 0x5F, 0x5A}}
 	iidSMTC                       = windowsGUID{0x99FA3FF4, 0x1742, 0x42A6, [8]byte{0x90, 0x2E, 0x08, 0x7D, 0x41, 0xF9, 0x65, 0xEC}}
+	iidSMTC2                      = windowsGUID{0xEA98D2F6, 0x7F3C, 0x4AF2, [8]byte{0xA5, 0x86, 0x72, 0x88, 0x98, 0x08, 0xEF, 0xB1}}
+	iidSMTCTimelineProperties     = windowsGUID{0x5125316A, 0xC3A2, 0x475B, [8]byte{0x85, 0x07, 0x93, 0x53, 0x4D, 0xC8, 0x8F, 0x15}}
 	iidSMTCButtonPressedHandler   = windowsGUID{0x0557E996, 0x7B23, 0x5BAE, [8]byte{0xAA, 0x81, 0xEA, 0x0D, 0x67, 0x11, 0x43, 0xA4}}
 )
 
@@ -130,9 +148,11 @@ func deleteHString(hs uintptr) {
 }
 
 type smtcState struct {
-	title  string
-	artist string
-	state  string
+	title       string
+	artist      string
+	state       string
+	positionSec int
+	lengthSec   int
 }
 
 type smtcButtonHandler struct {
@@ -145,12 +165,15 @@ type windowsMediaSession struct {
 
 	mu            sync.Mutex
 	pending       smtcState
+	hasPending    bool
 	applied       smtcState
+	hasApplied    bool
 	lastUpdateErr error
 	closed        bool
 
 	hwnd         uintptr
 	smtc         *comPtr
+	smtc2        *comPtr
 	buttonToken  int64
 	hasToken     bool
 	handler      *smtcButtonHandler
@@ -328,7 +351,61 @@ func (s *windowsMediaSession) run() {
 	s.cleanupSMTC()
 }
 
+func registerAppUserModelID(aumid, displayName string) error {
+	subKey, err := syscall.UTF16PtrFromString(`Software\Classes\AppUserModelId\` + aumid)
+	if err != nil {
+		return err
+	}
+	var hKey uintptr
+	r0, _, _ := procRegCreateKeyExW.Call(
+		hkeyCurrentUser,
+		uintptr(unsafe.Pointer(subKey)),
+		0, 0, 0,
+		keySetValue|keyCreateSubKey,
+		0,
+		uintptr(unsafe.Pointer(&hKey)),
+		0,
+	)
+	var regErr error
+	if r0 == 0 && hKey != 0 {
+		valName, err1 := syscall.UTF16PtrFromString("DisplayName")
+		valData, err2 := syscall.UTF16FromString(displayName)
+		if err1 != nil {
+			regErr = err1
+		} else if err2 != nil {
+			regErr = err2
+		} else {
+			r1, _, _ := procRegSetValueExW.Call(
+				hKey,
+				uintptr(unsafe.Pointer(valName)),
+				0,
+				regSZ,
+				uintptr(unsafe.Pointer(&valData[0])),
+				uintptr(len(valData)*2),
+			)
+			if r1 != 0 {
+				regErr = fmt.Errorf("RegSetValueExW failed: %d", r1)
+			}
+		}
+		_, _, _ = procRegCloseKey.Call(hKey)
+	} else if r0 != 0 {
+		regErr = fmt.Errorf("RegCreateKeyExW failed: %d", r0)
+	}
+
+	aumidPtr, err := syscall.UTF16PtrFromString(aumid)
+	if err != nil {
+		return err
+	}
+	hr, _, _ := procSetCurrentProcessExplicitAppUserModelID.Call(uintptr(unsafe.Pointer(aumidPtr)))
+	if hrFailed(hr) {
+		return fmt.Errorf("SetCurrentProcessExplicitAppUserModelID failed: 0x%08x", uint32(hr))
+	}
+	return regErr
+}
+
 func (s *windowsMediaSession) initSMTC() error {
+	_ = registerAppUserModelID(smtcAppUserModelID, smtcAppDisplayName)
+
 	hInstance, _, _ := procGetModuleHandleW.Call(0)
 	if err := registerSMTCWindowClass(hInstance); err != nil {
 		return err
@@ -379,6 +456,11 @@ func (s *windowsMediaSession) initSMTC() error {
 		return fmt.Errorf("GetForWindow failed: 0x%08x", uint32(hr))
 	}
 	s.smtc = smtc
+
+	var smtc2 *comPtr
+	if hr := comCall(smtc, 0, uintptr(unsafe.Pointer(&iidSMTC2)), uintptr(unsafe.Pointer(&smtc2))); !hrFailed(hr) {
+		s.smtc2 = smtc2
+	}
 
 	for _, slot := range []int{11, 13, 15, 17, 25, 27} {
 		if hr := comCall(smtc, slot, 1); hrFailed(hr) {
@@ -435,6 +517,8 @@ func (s *windowsMediaSession) cleanupSMTC() {
 		}
 		comCall(s.smtc, 7, smtcPlaybackClosed)
 		comCall(s.smtc, 11, 0) // put_IsEnabled(false)
+		comRelease(s.smtc2)
+		s.smtc2 = nil
 		comRelease(s.smtc)
 		s.smtc = nil
 	}
@@ -448,17 +532,29 @@ func (s *windowsMediaSession) cleanupSMTC() {
 	}
 }
 
-func (s *windowsMediaSession) update(title, artist, state string) {
+func (s *windowsMediaSession) update(title, artist, state string, positionSec, lengthSec int) {
 	if s == nil {
 		return
 	}
-	next := smtcState{title: title, artist: artist, state: state}
 	s.mu.Lock()
-	if s.closed || s.initErr != nil || s.hwnd == 0 || s.pending == next {
+	if s.closed || s.initErr != nil || s.hwnd == 0 {
+		s.mu.Unlock()
+		return
+	}
+	pos, dur := positionSec, lengthSec
+	if dur < 0 {
+		pos, dur = s.pending.positionSec, s.pending.lengthSec
+	} else {
+		dur = maxInt(0, dur)
+		pos = clamp(pos, 0, dur)
+	}
+	next := smtcState{title: title, artist: artist, state: state, positionSec: pos, lengthSec: dur}
+	if s.hasPending && s.pending == next {
 		s.mu.Unlock()
 		return
 	}
 	s.pending = next
+	s.hasPending = true
 	hwnd := s.hwnd
 	s.mu.Unlock()
 
@@ -468,18 +564,27 @@ func (s *windowsMediaSession) update(title, artist, state string) {
 func (s *windowsMediaSession) applyPending() {
 	s.mu.Lock()
 	target := s.pending
-	if s.closed || s.smtc == nil || target == s.applied {
+	prev := s.applied
+	firstApply := !s.hasApplied
+	if s.closed || s.smtc == nil || (!firstApply && target == prev) {
 		s.mu.Unlock()
 		return
 	}
 	s.mu.Unlock()
 
-	err := s.writeSMTC(target)
+	var err error
+	if firstApply || target.title != prev.title || target.artist != prev.artist || target.state != prev.state {
+		err = s.writeSMTCMetadata(target)
+	}
+	if err == nil && s.smtc2 != nil && (firstApply || target.positionSec != prev.positionSec || target.lengthSec != prev.lengthSec || target.title != prev.title || target.state != prev.state) {
+		err = s.writeSMTCTimeline(target)
+	}
 
 	s.mu.Lock()
 	s.lastUpdateErr = err
 	if err == nil {
 		s.applied = target
+		s.hasApplied = true
 		s.appliedCount.Add(1)
 	}
 	s.mu.Unlock()
@@ -490,7 +595,7 @@ func (s *windowsMediaSession) applyPending() {
 	}
 }
 
-func (s *windowsMediaSession) writeSMTC(target smtcState) error {
+func (s *windowsMediaSession) writeSMTCMetadata(target smtcState) error {
 	var updater *comPtr
 	hr := comCall(s.smtc, 8, uintptr(unsafe.Pointer(&updater)))
 	if hrFailed(hr) || updater == nil {
@@ -540,6 +645,51 @@ func (s *windowsMediaSession) writeSMTC(target smtcState) error {
 	}
 	if hr := comCall(s.smtc, 7, uintptr(status)); hrFailed(hr) {
 		return fmt.Errorf("put_PlaybackStatus failed: 0x%08x", uint32(hr))
+	}
+	return nil
+}
+
+func (s *windowsMediaSession) writeSMTCTimeline(target smtcState) error {
+	classHS, err := hstringFromString("Windows.Media.SystemMediaTransportControlsTimelineProperties")
+	if err != nil {
+		return err
+	}
+	defer deleteHString(classHS)
+
+	var inst *comPtr
+	hr, _, _ := procRoActivateInstance.Call(classHS, uintptr(unsafe.Pointer(&inst)))
+	if hrFailed(hr) || inst == nil {
+		return fmt.Errorf("RoActivateInstance timeline failed: 0x%08x", uint32(hr))
+	}
+	defer comRelease(inst)
+
+	var props *comPtr
+	hr = comCall(inst, 0, uintptr(unsafe.Pointer(&iidSMTCTimelineProperties)), uintptr(unsafe.Pointer(&props)))
+	if hrFailed(hr) || props == nil {
+		return fmt.Errorf("QueryInterface timeline failed: 0x%08x", uint32(hr))
+	}
+	defer comRelease(props)
+
+	endTicks := int64(maxInt(0, target.lengthSec)) * ticksPerSecond
+	posTicks := int64(clamp(target.positionSec, 0, maxInt(0, target.lengthSec))) * ticksPerSecond
+
+	for _, call := range []struct {
+		slot int
+		val  int64
+	}{
+		{7, 0},
+		{9, endTicks},
+		{11, 0},
+		{13, endTicks},
+		{15, posTicks},
+	} {
+		if hr := comCall(props, call.slot, uintptr(call.val)); hrFailed(hr) {
+			return fmt.Errorf("timeline slot %d failed: 0x%08x", call.slot, uint32(hr))
+		}
+	}
+
+	if hr := comCall(s.smtc2, 12, uintptr(unsafe.Pointer(props))); hrFailed(hr) {
+		return fmt.Errorf("UpdateTimelineProperties failed: 0x%08x", uint32(hr))
 	}
 	return nil
 }

@@ -23,14 +23,21 @@ func waitSMTCApplied(t *testing.T, s *windowsMediaSession, wantCount int32) {
 }
 
 func TestWindowsSMTCInitAndUpdate(t *testing.T) {
+	if err := registerAppUserModelID(smtcAppUserModelID, smtcAppDisplayName); err != nil {
+		t.Fatalf("registerAppUserModelID() = %v, want nil", err)
+	}
+
 	s := startWindowsMediaSession(make(chan string, 4))
 	defer s.close()
 
 	if s.initErr != nil {
 		t.Fatalf("initErr = %v, want nil", s.initErr)
 	}
+	if s.smtc2 == nil {
+		t.Fatal("smtc2 = nil, want non-nil ISystemMediaTransportControls2")
+	}
 
-	s.update("I do know why...", "Nelixon", "playing")
+	s.update("I do know why...", "Nelixon", "playing", 30, 237)
 	waitSMTCApplied(t, s, 1)
 	s.mu.Lock()
 	err1 := s.lastUpdateErr
@@ -39,12 +46,25 @@ func TestWindowsSMTCInitAndUpdate(t *testing.T) {
 		t.Fatalf("playing update error = %v, want nil", err1)
 	}
 
-	s.update("I do know why...", "Nelixon", "paused")
+	s.update("I do know why...", "Nelixon", "playing", 35, 237)
 	waitSMTCApplied(t, s, 2)
 	s.mu.Lock()
 	err2 := s.lastUpdateErr
 	s.mu.Unlock()
 	if err2 != nil {
-		t.Fatalf("paused update error = %v, want nil", err2)
+		t.Fatalf("timeline update error = %v, want nil", err2)
+	}
+
+	s.update("I do know why...", "Nelixon", "paused", -1, -1)
+	waitSMTCApplied(t, s, 3)
+	s.mu.Lock()
+	err3 := s.lastUpdateErr
+	applied := s.applied
+	s.mu.Unlock()
+	if err3 != nil {
+		t.Fatalf("paused update error = %v, want nil", err3)
+	}
+	if applied.positionSec != 35 || applied.lengthSec != 237 {
+		t.Fatalf("paused timeline = (%d, %d), want (35, 237)", applied.positionSec, applied.lengthSec)
 	}
 }
