@@ -226,3 +226,38 @@ func TestPlaySearchResultClearsPlaylist(t *testing.T) {
 		t.Fatalf("currentSource=%#v queue=%#v, want nil and empty", p.currentSource, p.queue)
 	}
 }
+
+func TestYtDlpJSRuntimeArg(t *testing.T) {
+	cases := map[string]string{
+		"":                                      "node",
+		"node":                                  "node",
+		"node.exe":                              "node",
+		`node:C:\Program Files\nodejs\node.exe`: `node:C:\Program Files\nodejs\node.exe`,
+		`C:\Program Files\nodejs\node.exe`:      `node:C:\Program Files\nodejs\node.exe`,
+		"/usr/bin/deno":                         "deno:/usr/bin/deno",
+		`C:\tools\qjs.exe`:                      `quickjs:C:\tools\qjs.exe`,
+		`C:\tools\bun.exe`:                      `bun:C:\tools\bun.exe`,
+	}
+	for input, want := range cases {
+		if got := ytDlpJSRuntimeArg(input); got != want {
+			t.Errorf("ytDlpJSRuntimeArg(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestYtDlpCommonArgs(t *testing.T) {
+	p := &player{cfg: Config{JSRuntime: `C:\Program Files\nodejs\node.exe`}}
+	got := p.ytDlpCommonArgs()
+	want := []string{
+		"--js-runtimes", `node:C:\Program Files\nodejs\node.exe`,
+		"--extractor-args", "youtube:player_client=default,-tv_samsung",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("len(ytDlpCommonArgs()) = %d, want %d (%v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("ytDlpCommonArgs()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}

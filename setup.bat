@@ -20,7 +20,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "if(-not $vlc) { $vlc=Read-Host 'Masukkan path lengkap ke vlc.exe' };" ^
   "$yt=Join-Path $root 'yt-dlp.exe';" ^
   "if(-not (Test-Path $yt)) { Write-Host 'Mengunduh yt-dlp.exe...'; Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile $yt };" ^
-  "$cfg=[ordered]@{cacheLimitMB=500;vlcPath=$vlc;ytDlp=$yt;jsRuntime=($(if($node){$node}else{'node'}));httpPort=9494;httpPassword='ytmusic';dataDir='.\data';cacheDir='.\cache';playlistLibraryDir='.\data\playlists';thumbnailWidth=32;lyricsApi='https://lrclib.net/api/search'};" ^
+  "$cfg=[ordered]@{cacheLimitMB=500;vlcPath=$vlc;ytDlp=$yt;jsRuntime=($(if($node){'node:' + $node}else{'node'}));httpPort=9494;httpPassword='ytmusic';dataDir='.\data';cacheDir='.\cache';playlistLibraryDir='.\data\playlists';thumbnailWidth=32;lyricsApi='https://lrclib.net/api/search'};" ^
   "$json=$cfg | ConvertTo-Json;" ^
   "[IO.File]::WriteAllText((Join-Path $root 'config.json'), $json, [Text.UTF8Encoding]::new($false))"
 

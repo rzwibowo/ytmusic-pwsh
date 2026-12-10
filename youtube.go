@@ -96,8 +96,47 @@ func withCookiesFile(args []string) []string {
 	return copied
 }
 
+func ytDlpJSRuntimeArg(raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "node"
+	}
+	lower := strings.ToLower(value)
+	for _, rt := range []string{"deno", "node", "bun", "quickjs"} {
+		if lower == rt || strings.HasPrefix(lower, rt+":") {
+			return value
+		}
+	}
+	base := lower
+	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
+		base = base[i+1:]
+	}
+	base = strings.TrimSuffix(base, ".exe")
+	runtime := ""
+	switch base {
+	case "deno", "node", "bun", "quickjs":
+		runtime = base
+	case "qjs", "qjs-ng":
+		runtime = "quickjs"
+	}
+	if runtime == "" {
+		return value
+	}
+	if strings.ContainsAny(value, `/\`) {
+		return runtime + ":" + value
+	}
+	return runtime
+}
+
+func (p *player) ytDlpCommonArgs() []string {
+	return []string{
+		"--js-runtimes", ytDlpJSRuntimeArg(p.cfg.JSRuntime),
+		"--extractor-args", "youtube:player_client=default,-tv_samsung",
+	}
+}
+
 func (p *player) listing(target string, extra ...string) (*ytListing, error) {
-	args := []string{"--js-runtimes", p.cfg.JSRuntime, "--extractor-args", "youtube:player_client=web_embedded,android", "--flat-playlist"}
+	args := append(p.ytDlpCommonArgs(), "--flat-playlist")
 	args = append(args, extra...)
 	args = append(args, "--dump-single-json", target)
 	output, err := p.runYtDlp(args...)
@@ -116,14 +155,8 @@ func (p *player) videoMetadata(videoID, sourceURL string) (*ytEntry, error) {
 	if target == "" {
 		target = "https://www.youtube.com/watch?v=" + url.QueryEscape(videoID)
 	}
-	output, err := p.runYtDlp(
-		"--js-runtimes", p.cfg.JSRuntime,
-		"--extractor-args", "youtube:player_client=web_embedded,android",
-		"--no-playlist",
-		"--skip-download",
-		"--dump-single-json",
-		target,
-	)
+	args := append(p.ytDlpCommonArgs(), "--no-playlist", "--skip-download", "--dump-single-json", target)
+	output, err := p.runYtDlp(args...)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +309,7 @@ func (p *player) streamURL(videoID, sourceURL string) string {
 		fmt.Println("yt-dlp not found:", err)
 		return ""
 	}
-	baseArgs := []string{"--js-runtimes", p.cfg.JSRuntime, "--extractor-args", "youtube:player_client=web_embedded,android", "--no-playlist", "-f", "ba/b", "-g", target}
+	baseArgs := append(p.ytDlpCommonArgs(), "--no-playlist", "-f", "ba/b", "-g", target)
 	if hasCookiesFile() && !hasCookiesFileArg(baseArgs) {
 		baseArgs = withCookiesFile(baseArgs)
 	}
@@ -332,7 +365,7 @@ func (p *player) backgroundCache(videoID string) {
 	}
 	target := "https://www.youtube.com/watch?v=" + url.QueryEscape(videoID)
 	output := p.cfg.CacheDir + stringPathSeparator() + videoID + ".%(ext)s"
-	cacheArgs := []string{"--js-runtimes", p.cfg.JSRuntime, "--extractor-args", "youtube:player_client=web_embedded,android", "-f", "ba/b", "-o", output, target}
+	cacheArgs := append(p.ytDlpCommonArgs(), "-f", "ba/b", "-o", output, target)
 	if hasCookiesFile() {
 		cacheArgs = withCookiesFile(cacheArgs)
 	}
