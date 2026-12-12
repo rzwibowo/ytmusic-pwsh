@@ -114,6 +114,9 @@ func (p *player) togglePlayback() {
 }
 
 func (p *player) nextIndex() int {
+	if len(p.playlist) == 0 {
+		return -1
+	}
 	if len(p.queue) > 0 {
 		song := p.queue[0]
 		p.queue = p.queue[1:]
@@ -126,20 +129,44 @@ func (p *player) nextIndex() int {
 	if p.shuffle {
 		return rand.Intn(len(p.playlist))
 	}
-	if p.autoRecommend && p.currentIndex >= len(p.playlist)-1 && p.currentSong != nil && p.currentSong.SourceURL == "" {
+	if p.currentIndex+1 < len(p.playlist) {
+		return p.currentIndex + 1
+	}
+	if p.autoRecommend && p.currentSong != nil && p.currentSong.SourceURL == "" {
 		if recommendation := p.recommendation(p.currentSong.ID); recommendation != nil {
 			p.playlist = append(p.playlist, *recommendation)
 			fmt.Printf("Recommended:\n%s\n", recommendation.Title)
 			return len(p.playlist) - 1
 		}
 	}
-	return (p.currentIndex + 1) % len(p.playlist)
+	if p.repeatPlaylist {
+		return 0
+	}
+	return -1
+}
+
+func (p *player) finishPlaylist(message string) {
+	if p.orangeMode {
+		setConsoleTitle("■ ytplayer go")
+	} else {
+		setConsoleTitle("⏹️ ytplayer go")
+	}
+	p.updateWindowsMedia("stopped")
+	fmt.Println(message)
 }
 
 func (p *player) nextSong() {
-	if len(p.playlist) > 0 {
-		p.playSong(p.nextIndex())
+	if len(p.playlist) == 0 {
+		return
 	}
+	next := p.nextIndex()
+	if next < 0 {
+		p.autoAdvanceArmed = false
+		_ = p.vlcRequest("pl_stop", nil)
+		p.finishPlaylist("End of playlist")
+		return
+	}
+	p.playSong(next)
 }
 
 func (p *player) prevSong() {
@@ -155,7 +182,13 @@ func (p *player) prevSong() {
 
 func (p *player) preloadNext() {
 	next := p.currentIndex + 1
-	if next < 0 || next >= len(p.playlist) || p.cacheFile(p.playlist[next].ID) != "" {
+	if next >= len(p.playlist) {
+		if !p.repeatPlaylist || p.autoRecommend {
+			return
+		}
+		next = 0
+	}
+	if next < 0 || next == p.currentIndex || p.cacheFile(p.playlist[next].ID) != "" {
 		return
 	}
 	fmt.Printf("\nPreloading:\n%s\n", p.playlist[next].Title)
@@ -175,8 +208,13 @@ func (p *player) autoNext(status *vlcStatus) bool {
 	if status.State == "stopped" && p.autoAdvanceArmed {
 		p.autoAdvanceArmed = false
 		clearScreen()
+		next := p.nextIndex()
+		if next < 0 {
+			p.finishPlaylist("Playlist finished.")
+			return true
+		}
 		fmt.Println("Song finished. Playing next...")
-		p.nextSong()
+		p.playSong(next)
 		if p.autoThumbnail {
 			p.showThumbnail()
 		}

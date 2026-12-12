@@ -18,6 +18,7 @@ const (
 	keyDown      = 0x28
 	keyTab       = 0x09
 	keyF1        = 0x70
+	keyF4        = 0x73
 	keyF5        = 0x74
 	keyF6        = 0x75
 	keyF7        = 0x76
@@ -212,7 +213,8 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 	firstLine := fmt.Sprintf("%s %s | %s", icon, state, title)
 
 	togglesLine := fmt.Sprintf(
-		"F6 Lyrics: %s | F7 Shuffle: %s | F8 AutoRec: %s | F9 Thumb: %s | F10 Orange: %s",
+		"F4 Repeat: %s | F6 Lyrics: %s | F7 Shuffle: %s | F8 AutoRec: %s | F9 Thumb: %s | F10 Orange: %s",
+		onOffPlaceholder(p.repeatPlaylist),
 		onOffPlaceholder(p.showSyncedLyrics),
 		onOffPlaceholder(p.shuffle),
 		onOffPlaceholder(p.autoRecommend),
@@ -501,6 +503,8 @@ func (p *player) readCommand(input *consoleInput) string {
 				switch key.virtual {
 				case keyF1:
 					return p.submitCommand([]rune("help"))
+				case keyF4:
+					return p.submitCommand([]rune("__toggle_repeat"))
 				case keyF5:
 					return p.submitCommand([]rune("playlist show"))
 				case keyF6:
@@ -680,6 +684,7 @@ func (p *player) showHelp() {
   stop | next | prev   Playback navigation
   shuffle on|off       Toggle shuffle
   autorec on|off       Toggle YouTube recommendations
+  repeat on|off        Toggle repeat playlist
   theme orange|default Display Walkman orange or default theme
   status               Show playback status
   lyrics               (ly) Show lyrics
@@ -698,6 +703,7 @@ func (p *player) showHelp() {
   Up     Show previous playlist items
   Down   Show next playlist items
   F1     Show help
+  F4     Toggle Repeat Playlist
   F6     Toggle Interactive Lyrics
   F7     Toggle Shuffle
   F8     Toggle Auto Recommendation

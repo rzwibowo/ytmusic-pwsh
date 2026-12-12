@@ -22,6 +22,7 @@ type player struct {
 	currentIndex     int
 	shuffle          bool
 	autoRecommend    bool
+	repeatPlaylist   bool
 	currentSong      *Song
 	currentSource    *PlaylistSource
 	profileResults   []PlaylistSource
@@ -157,6 +158,10 @@ func (p *player) execute(command string) bool {
 		p.autoRecommend = !p.autoRecommend
 		p.saveState()
 		fmt.Println("YouTube Auto Recommendation", onOff(p.autoRecommend))
+	case lower == "__toggle_repeat":
+		p.repeatPlaylist = !p.repeatPlaylist
+		p.saveState()
+		fmt.Println("Repeat Playlist (F4):", onOff(p.repeatPlaylist))
 	case lower == "__toggle_lyrics":
 		p.showSyncedLyrics = !p.showSyncedLyrics
 		p.saveState()
@@ -326,6 +331,14 @@ func (p *player) execute(command string) bool {
 		p.autoRecommend = false
 		p.saveState()
 		fmt.Println("YouTube Auto Recommendation OFF")
+	case lower == "repeat on":
+		p.repeatPlaylist = true
+		p.saveState()
+		fmt.Println("Repeat Playlist ON")
+	case lower == "repeat off":
+		p.repeatPlaylist = false
+		p.saveState()
+		fmt.Println("Repeat Playlist OFF")
 	default:
 		fmt.Println("\nUnknown command")
 	}
@@ -490,6 +503,8 @@ func baseCommands() []string {
 		"shuffle off",
 		"autorec on",
 		"autorec off",
+		"repeat on",
+		"repeat off",
 		"theme orange",
 		"theme default",
 		"status",

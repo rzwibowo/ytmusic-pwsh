@@ -34,6 +34,7 @@ func (p *player) restore() {
 	if err := readJSON(filepath.Join(p.cfg.DataDir, "state.json"), &state); err == nil {
 		p.shuffle = state.Shuffle
 		p.autoRecommend = state.AutoRecommend
+		p.repeatPlaylist = state.RepeatPlaylist
 		p.showSyncedLyrics = state.ShowSyncedLyrics
 		p.autoThumbnail = state.AutoThumbnail
 		p.orangeMode = state.OrangeMode
@@ -51,6 +52,7 @@ func (p *player) saveState() {
 	state := savedState{
 		Shuffle:          p.shuffle,
 		AutoRecommend:    p.autoRecommend,
+		RepeatPlaylist:   p.repeatPlaylist,
 		ShowSyncedLyrics: p.showSyncedLyrics,
 		AutoThumbnail:    p.autoThumbnail,
 		OrangeMode:       p.orangeMode,

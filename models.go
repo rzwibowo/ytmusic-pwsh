@@ -28,6 +28,7 @@ type PlaylistEntry struct {
 type savedState struct {
 	Shuffle          bool `json:"Shuffle"`
 	AutoRecommend    bool `json:"AutoRecommend"`
+	RepeatPlaylist   bool `json:"RepeatPlaylist"`
 	ShowSyncedLyrics bool `json:"ShowSyncedLyrics"`
 	AutoThumbnail    bool `json:"AutoThumbnail"`
 	OrangeMode       bool `json:"OrangeMode"`

@@ -331,3 +331,36 @@ func TestSongMediaMetadata(t *testing.T) {
 		t.Fatalf("Only Title = (%q, %q), want (Only Title, \"\")", title, artist)
 	}
 }
+
+func TestNextIndexRepeatPlaylist(t *testing.T) {
+	songs := []Song{{ID: "1", Title: "Song 1"}, {ID: "2", Title: "Song 2"}}
+
+	p := &player{playlist: songs, currentIndex: 0}
+	if got := p.nextIndex(); got != 1 {
+		t.Fatalf("nextIndex() from 0 = %d, want 1", got)
+	}
+
+	p.currentIndex = 1
+	p.repeatPlaylist = false
+	if got := p.nextIndex(); got != -1 {
+		t.Fatalf("nextIndex() at end with repeat=false = %d, want -1", got)
+	}
+
+	p.repeatPlaylist = true
+	if got := p.nextIndex(); got != 0 {
+		t.Fatalf("nextIndex() at end with repeat=true = %d, want 0", got)
+	}
+}
+
+func TestRepeatCommands(t *testing.T) {
+	p := &player{cfg: Config{DataDir: t.TempDir()}}
+	if !p.execute("repeat on") || !p.repeatPlaylist {
+		t.Fatalf("repeat on: repeatPlaylist = %v, want true", p.repeatPlaylist)
+	}
+	if !p.execute("repeat off") || p.repeatPlaylist {
+		t.Fatalf("repeat off: repeatPlaylist = %v, want false", p.repeatPlaylist)
+	}
+	if !p.execute("__toggle_repeat") || !p.repeatPlaylist {
+		t.Fatalf("__toggle_repeat: repeatPlaylist = %v, want true", p.repeatPlaylist)
+	}
+}
