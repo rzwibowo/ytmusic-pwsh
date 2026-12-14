@@ -28,6 +28,12 @@ const (
 )
 
 const (
+	themeOriginal      = 1
+	themeWalkmanBlack  = 2
+	themeWalkmanOrange = 3
+)
+
+const (
 	ansiReset          = "\x1b[0m"
 	ansiRed            = "\x1b[31m"
 	ansiGreen          = "\x1b[32m"
@@ -41,6 +47,14 @@ const (
 	walkmanAmberText   = "\x1b[38;2;232;146;54m"
 	walkmanAmberDim    = "\x1b[38;2;166;88;24m"
 	walkmanTrackDim    = "\x1b[38;2;94;47;10m"
+	walkmanBgOrange    = "\x1b[48;2;184;67;0m"
+	walkmanBgLight     = "\x1b[48;2;245;130;32m"
+	walkmanBgError     = "\x1b[48;2;176;24;24m"
+	walkmanWhite       = "\x1b[38;2;255;255;255m"
+	walkmanBoldWht     = "\x1b[1m\x1b[38;2;255;255;255m"
+	walkmanCream       = "\x1b[38;2;255;232;204m"
+	walkmanInkDark     = "\x1b[38;2;30;11;0m"
+	walkmanBarGroov    = "\x1b[38;2;122;44;0m"
 )
 
 type keyPress struct {
@@ -50,6 +64,7 @@ type keyPress struct {
 }
 
 type uiTheme struct {
+	reset       string
 	accent      string
 	playing     string
 	paused      string
@@ -71,9 +86,44 @@ type uiTheme struct {
 	text        string
 }
 
+func normalizeTheme(mode int) int {
+	if mode >= themeOriginal && mode <= themeWalkmanOrange {
+		return mode
+	}
+	return themeOriginal
+}
+
+func (p *player) isWalkmanTheme() bool {
+	return p.themeMode == themeWalkmanBlack || p.themeMode == themeWalkmanOrange
+}
+
+func (p *player) themeName() string {
+	switch normalizeTheme(p.themeMode) {
+	case themeWalkmanBlack:
+		return "Walkman Hitam"
+	case themeWalkmanOrange:
+		return "Walkman Orange"
+	default:
+		return "Original"
+	}
+}
+
+func (p *player) themeShortLabel() string {
+	switch normalizeTheme(p.themeMode) {
+	case themeWalkmanBlack:
+		return "2:W-Blk"
+	case themeWalkmanOrange:
+		return "3:W-Org"
+	default:
+		return "1:Orig"
+	}
+}
+
 func (p *player) theme() uiTheme {
-	if p.orangeMode {
+	switch normalizeTheme(p.themeMode) {
+	case themeWalkmanBlack:
 		return uiTheme{
+			reset:       ansiReset,
 			accent:      walkmanOrangeHot,
 			playing:     walkmanAmberBright,
 			paused:      walkmanOrange,
@@ -94,27 +144,59 @@ func (p *player) theme() uiTheme {
 			highlight:   walkmanAmberBright,
 			text:        walkmanAmberText,
 		}
+	case themeWalkmanOrange:
+		return uiTheme{
+			reset:       ansiReset + walkmanBgOrange + walkmanWhite,
+			accent:      walkmanBgLight + walkmanInkDark,
+			playing:     walkmanBoldWht,
+			paused:      walkmanCream,
+			stopped:     walkmanCream,
+			offline:     walkmanBgError + walkmanWhite,
+			barFrame:    walkmanCream,
+			barFill:     walkmanWhite,
+			barHead:     walkmanBoldWht,
+			barEmpty:    walkmanBarGroov,
+			timeText:    walkmanWhite,
+			lyricActive: walkmanBoldWht,
+			lyricDim:    walkmanCream,
+			controls:    walkmanCream,
+			keys:        walkmanCream,
+			toggleOn:    walkmanBgLight + walkmanInkDark,
+			toggleOff:   walkmanCream,
+			prompt:      walkmanBgLight + walkmanInkDark,
+			highlight:   walkmanBgLight + walkmanInkDark,
+			text:        walkmanWhite,
+		}
+	default:
+		return uiTheme{
+			reset:       ansiReset,
+			accent:      ansiYellow,
+			playing:     ansiGreen,
+			paused:      ansiYellow,
+			stopped:     ansiDarkGray,
+			offline:     ansiRed,
+			barFrame:    ansiDarkGray,
+			barFill:     ansiGreen,
+			barHead:     ansiLightGreen,
+			barEmpty:    ansiDarkGray,
+			timeText:    ansiDarkGray,
+			lyricActive: ansiYellow,
+			lyricDim:    ansiDarkGray,
+			controls:    ansiCyan,
+			keys:        ansiCyan,
+			toggleOn:    ansiGreen,
+			toggleOff:   ansiDarkGray,
+			prompt:      ansiCyan,
+			highlight:   ansiGreen,
+		}
 	}
-	return uiTheme{
-		accent:      ansiYellow,
-		playing:     ansiGreen,
-		paused:      ansiYellow,
-		stopped:     ansiDarkGray,
-		offline:     ansiRed,
-		barFrame:    ansiDarkGray,
-		barFill:     ansiGreen,
-		barHead:     ansiLightGreen,
-		barEmpty:    ansiDarkGray,
-		timeText:    ansiDarkGray,
-		lyricActive: ansiYellow,
-		lyricDim:    ansiDarkGray,
-		controls:    ansiCyan,
-		keys:        ansiCyan,
-		toggleOn:    ansiGreen,
-		toggleOff:   ansiDarkGray,
-		prompt:      ansiCyan,
-		highlight:   ansiGreen,
+}
+
+func (t uiTheme) paint(color, text string) string {
+	if color == "" {
+		return text
 	}
+	return color + text + t.reset
 }
 
 func colorText(color, text string) string {
@@ -167,9 +249,9 @@ func formatPlaybackTime(seconds int) string {
 	return fmt.Sprintf("%d:%02d", minutes, secs)
 }
 
-func walkmanHeaderLine(currentIndex, total, width int) string {
+func walkmanHeaderLine(currentIndex, total, width int, label string) string {
 	left := "── W. WALKMAN "
-	right := " ORANGE ──"
+	right := " " + label + " ──"
 	if total > 0 && currentIndex >= 0 {
 		right = fmt.Sprintf(" %02d/%02d ──", currentIndex+1, total)
 	}
@@ -183,8 +265,9 @@ func walkmanHeaderLine(currentIndex, total, width int) string {
 
 func (p *player) statusLines(status *vlcStatus, width int) []string {
 	t := p.theme()
+	walkman := p.isWalkmanTheme()
 	state, icon, position, elapsed, total := "VLC OFFLINE", "⏹️", 0, 0, 0
-	if p.orangeMode {
+	if walkman {
 		icon = "■"
 	}
 	if status != nil {
@@ -194,17 +277,17 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 		switch state {
 		case "PLAYING":
 			icon = "▶️"
-			if p.orangeMode {
+			if walkman {
 				icon = "▶"
 			}
 		case "PAUSED":
 			icon = "⏸️"
-			if p.orangeMode {
+			if walkman {
 				icon = "⏸"
 			}
 		case "STOPPED":
 			icon = "⏹️"
-			if p.orangeMode {
+			if walkman {
 				icon = "■"
 			}
 		}
@@ -213,19 +296,22 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 	firstLine := fmt.Sprintf("%s %s | %s", icon, state, title)
 
 	togglesLine := fmt.Sprintf(
-		"F4 Repeat: %s | F6 Lyrics: %s | F7 Shuffle: %s | F8 AutoRec: %s | F9 Thumb: %s | F10 Orange: %s",
+		"F4 Repeat: %s | F6 Lyrics: %s | F7 Shuffle: %s | F8 AutoRec: %s | F9 Thumb: %s | F10 Theme: {T}",
 		onOffPlaceholder(p.repeatPlaylist),
 		onOffPlaceholder(p.showSyncedLyrics),
 		onOffPlaceholder(p.shuffle),
 		onOffPlaceholder(p.autoRecommend),
 		onOffPlaceholder(p.autoThumbnail),
-		onOffPlaceholder(p.orangeMode),
 	)
 	keysLine := "Space Play/Pause | Left/Right Skip | F5/Up/Down List | F1 Help"
 
 	lines := make([]string, 0, 8)
-	if p.orangeMode {
-		lines = append(lines, walkmanHeaderLine(p.currentIndex, len(p.playlist), width))
+	if walkman {
+		label := "HITAM"
+		if p.themeMode == themeWalkmanOrange {
+			label = "ORANGE"
+		}
+		lines = append(lines, walkmanHeaderLine(p.currentIndex, len(p.playlist), width, label))
 	}
 	lines = append(lines,
 		truncateLine(firstLine, width),
@@ -271,7 +357,7 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 		}
 
 		lyricIcon := " 🎵 "
-		if p.orangeMode {
+		if walkman {
 			lyricIcon = " ♪ "
 		}
 		lines = append(lines, truncateLine("   "+prevText, width))
@@ -280,8 +366,13 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 	}
 
 	togglesLine = truncateLine(togglesLine, width)
-	togglesLine = strings.ReplaceAll(togglesLine, "{1}", t.toggleOn+"ON "+t.controls)
-	togglesLine = strings.ReplaceAll(togglesLine, "{0}", t.toggleOff+"OFF"+t.controls)
+	togglesLine = strings.ReplaceAll(togglesLine, "{1}", t.toggleOn+"ON "+t.reset+t.controls)
+	togglesLine = strings.ReplaceAll(togglesLine, "{0}", t.toggleOff+"OFF"+t.reset+t.controls)
+	themeBadge := t.toggleOff + p.themeShortLabel() + t.reset + t.controls
+	if walkman {
+		themeBadge = t.toggleOn + p.themeShortLabel() + t.reset + t.controls
+	}
+	togglesLine = strings.ReplaceAll(togglesLine, "{T}", themeBadge)
 
 	lines = append(lines, togglesLine)
 	lines = append(lines, truncateLine(keysLine, width))
@@ -303,7 +394,7 @@ func playbackProgressLine(position, elapsed, total, width int, colored bool, t u
 	if !colored {
 		return truncateLine("["+seekBar(position, barWidth)+"]"+timeText, width)
 	}
-	return coloredSeekBar(position, barWidth, t) + t.timeText + timeText + ansiReset
+	return coloredSeekBar(position, barWidth, t) + t.timeText + timeText + t.reset
 }
 
 func seekBar(position, width int) string {
@@ -322,14 +413,14 @@ func coloredSeekBar(position, width int, t uiTheme) string {
 		return ""
 	}
 	if position >= 100 {
-		return t.barFrame + "[" + t.barFill + strings.Repeat("\u2593", width) + t.barFrame + "]"
+		return t.barFrame + "[" + t.barFill + strings.Repeat("\u2593", width) + t.reset + t.barFrame + "]"
 	}
 	filled := position * width / 100
 	return t.barFrame + "[" +
 		t.barFill + strings.Repeat("\u2588", filled) +
 		t.barHead + "\u2588" +
 		t.barEmpty + strings.Repeat("\u2591", maxInt(0, width-filled-1)) +
-		t.barFrame + "]"
+		t.reset + t.barFrame + "]"
 }
 
 func truncateLine(line string, width int) string {
@@ -369,8 +460,9 @@ func (p *player) writeStatus(status *vlcStatus) {
 		fmt.Printf("\x1b7\x1b[%dA\r", linesCount)
 	}
 
+	walkman := p.isWalkmanTheme()
 	offset := 0
-	if p.orangeMode {
+	if walkman {
 		offset = 1
 	}
 	for i, line := range lines {
@@ -378,29 +470,29 @@ func (p *player) writeStatus(status *vlcStatus) {
 			fmt.Print("\n")
 		}
 		switch {
-		case p.orangeMode && i == 0:
-			writeStatusLine(t.accent, line)
+		case walkman && i == 0:
+			writeStatusLine(t, t.accent, line)
 		case i == offset:
-			writeStatusLine(stateColor, line)
+			writeStatusLine(t, stateColor, line)
 		case i == offset+1:
-			writeStatusLine("", playbackProgressLine(position, elapsed, total, width, true, t))
+			writeStatusLine(t, "", playbackProgressLine(position, elapsed, total, width, true, t))
 		case p.showSyncedLyrics && i >= offset+2 && i <= offset+4:
 			if i == offset+3 {
-				writeStatusLine(t.lyricActive, line)
+				writeStatusLine(t, t.lyricActive, line)
 			} else {
-				writeStatusLine(t.lyricDim, line)
+				writeStatusLine(t, t.lyricDim, line)
 			}
 		case i == len(lines)-1:
-			writeStatusLine(t.keys, line)
+			writeStatusLine(t, t.keys, line)
 		default:
-			writeStatusLine(t.controls, line)
+			writeStatusLine(t, t.controls, line)
 		}
 	}
 	fmt.Print("\x1b8")
 }
 
-func writeStatusLine(color, line string) {
-	fmt.Printf("\x1b[2K\r%s%s%s", color, line, ansiReset)
+func writeStatusLine(t uiTheme, color, line string) {
+	fmt.Printf("\x1b[2K\r%s%s%s", color, line, t.reset)
 }
 
 func (p *player) expectedStatusLinesCount() int {
@@ -408,7 +500,7 @@ func (p *player) expectedStatusLinesCount() int {
 	if p.showSyncedLyrics {
 		lines += 3
 	}
-	if p.orangeMode {
+	if p.isWalkmanTheme() {
 		lines++
 	}
 	return lines
@@ -459,14 +551,19 @@ func autocompleteCommand(buffer []rune) ([]rune, bool) {
 
 func (p *player) promptLabel() string {
 	t := p.theme()
-	if p.orangeMode {
-		return colorText(t.prompt, "W. walkman: ")
+	switch normalizeTheme(p.themeMode) {
+	case themeWalkmanOrange:
+		return t.paint(t.prompt, " W. walkman ") + " "
+	case themeWalkmanBlack:
+		return t.paint(t.prompt, "W. walkman: ")
+	default:
+		return t.paint(t.prompt, "ytplayer: ")
 	}
-	return colorText(t.prompt, "ytplayer: ")
 }
 
 func (p *player) redrawPrompt(buffer []rune) {
-	fmt.Print("\r\x1b[2K", p.promptLabel(), colorText(p.theme().text, string(buffer)))
+	t := p.theme()
+	fmt.Print("\r\x1b[2K", p.promptLabel(), t.paint(t.text, string(buffer)))
 }
 
 func (p *player) readCommand(input *consoleInput) string {
@@ -537,7 +634,8 @@ func (p *player) readCommand(input *consoleInput) string {
 			}
 			if key.char != 0 && !unicode.IsControl(key.char) {
 				buffer = append(buffer, key.char)
-				fmt.Print(colorText(p.theme().text, string(key.char)))
+				t := p.theme()
+				fmt.Print(t.paint(t.text, string(key.char)))
 			}
 		}
 		if time.Since(lastStatus) >= refresh {
@@ -545,9 +643,10 @@ func (p *player) readCommand(input *consoleInput) string {
 			currentWidth := terminalWidth()
 			if currentWidth != lastWidth {
 				lastWidth = currentWidth
-				clearScreen()
+				p.clearScreen()
 				linesCount := p.expectedStatusLinesCount()
-				fmt.Print(strings.Repeat("\n", linesCount), p.promptLabel(), colorText(p.theme().text, string(buffer)))
+				t := p.theme()
+				fmt.Print(strings.Repeat("\n", linesCount), p.promptLabel(), t.paint(t.text, string(buffer)))
 			}
 			status, _ := p.getVLCStatus()
 			if status != nil && p.currentSong != nil {
@@ -563,7 +662,8 @@ func (p *player) readCommand(input *consoleInput) string {
 			}
 			if p.autoNext(status) {
 				linesCount := p.expectedStatusLinesCount()
-				fmt.Print(strings.Repeat("\n", linesCount), p.promptLabel(), colorText(p.theme().text, string(buffer)))
+				t := p.theme()
+				fmt.Print(strings.Repeat("\n", linesCount), p.promptLabel(), t.paint(t.text, string(buffer)))
 			}
 		}
 	}
@@ -576,7 +676,7 @@ func (p *player) showSongs(songs []Song) {
 		if song.Channel != "" {
 			line = fmt.Sprintf("%3d. %s - %s", i+1, song.Title, song.Channel)
 		}
-		fmt.Println(colorText(t.text, line))
+		fmt.Println(t.paint(t.text, line))
 	}
 }
 
@@ -586,7 +686,7 @@ func (p *player) showFullPlaylist() {
 		fmt.Println("Playlist is empty")
 		return
 	}
-	fmt.Printf("\n%s\n", colorText(t.accent, fmt.Sprintf("Playlist (%d songs):", len(p.playlist))))
+	fmt.Printf("\n%s\n", t.paint(t.accent, fmt.Sprintf("Playlist (%d songs):", len(p.playlist))))
 	for i, song := range p.playlist {
 		marker := " "
 		title := song.Title
@@ -594,9 +694,9 @@ func (p *player) showFullPlaylist() {
 			title = song.Title + " - " + song.Channel
 		}
 		if i == p.currentIndex {
-			fmt.Printf("%s %3d. %s\n", colorText(t.highlight, ">"), i+1, colorText(t.highlight, title))
+			fmt.Printf("%s %3d. %s\n", t.paint(t.highlight, ">"), i+1, t.paint(t.highlight, title))
 		} else {
-			fmt.Println(colorText(t.text, fmt.Sprintf("%s %3d. %s", marker, i+1, title)))
+			fmt.Println(t.paint(t.text, fmt.Sprintf("%s %3d. %s", marker, i+1, title)))
 		}
 	}
 }
@@ -613,53 +713,53 @@ func (p *player) showPlaylistWindow(up bool) {
 		start = maxInt(0, anchor-14)
 	}
 	end := minInt(len(p.playlist), start+15)
-	fmt.Printf("\n%s\n", colorText(t.accent,
+	fmt.Printf("\n%s\n", t.paint(t.accent,
 		fmt.Sprintf("Playlist (%d-%d of %d):", start+1, end, len(p.playlist))))
 	for i := start; i < end; i++ {
 		marker := " "
 		if i == p.currentIndex {
 			fmt.Printf("%s %3d. %s\n",
-				colorText(t.highlight, ">"), i+1, colorText(t.highlight, p.playlist[i].Title))
+				t.paint(t.highlight, ">"), i+1, t.paint(t.highlight, p.playlist[i].Title))
 			continue
 		}
-		fmt.Println(colorText(t.text, fmt.Sprintf("%s %3d. %s", marker, i+1, p.playlist[i].Title)))
+		fmt.Println(t.paint(t.text, fmt.Sprintf("%s %3d. %s", marker, i+1, p.playlist[i].Title)))
 	}
 }
 
 func (p *player) showLibrary() {
 	t := p.theme()
 	p.restoreLibrary()
-	fmt.Println("\n" + colorText(t.accent, "Local Playlist Manager:"))
+	fmt.Println("\n" + t.paint(t.accent, "Local Playlist Manager:"))
 	if len(p.library) == 0 {
-		fmt.Println(colorText(t.text, "No local playlists. Use playlist save or profile add <number|all> first."))
+		fmt.Println(t.paint(t.text, "No local playlists. Use playlist save or profile add <number|all> first."))
 		return
 	}
 	for i, item := range p.library {
-		fmt.Println(colorText(t.text, fmt.Sprintf("%3d. %s (%d songs)", i+1, item.Title, item.SongCount)))
+		fmt.Println(t.paint(t.text, fmt.Sprintf("%3d. %s (%d songs)", i+1, item.Title, item.SongCount)))
 	}
-	fmt.Println("\n" + colorText(t.accent, "Use: playlist play <number>"))
-	fmt.Println(colorText(t.accent, "Or : playlist use <number> (load without playing)"))
+	fmt.Println("\n" + t.paint(t.accent, "Use: playlist play <number>"))
+	fmt.Println(t.paint(t.accent, "Or : playlist use <number> (load without playing)"))
 }
 
 func (p *player) showProfileResults() {
 	t := p.theme()
-	fmt.Println("\n" + colorText(t.accent, "Profile Public Playlists:"))
+	fmt.Println("\n" + t.paint(t.accent, "Profile Public Playlists:"))
 	if len(p.profileResults) == 0 {
-		fmt.Println(colorText(t.text, "No profile playlist results"))
+		fmt.Println(t.paint(t.text, "No profile playlist results"))
 		return
 	}
 	for i, item := range p.profileResults {
-		fmt.Println(colorText(t.text, fmt.Sprintf("%3d. %s", i+1, item.Title)))
+		fmt.Println(t.paint(t.text, fmt.Sprintf("%3d. %s", i+1, item.Title)))
 	}
-	fmt.Println("\n" + colorText(t.accent, "Use: profile add <number>"))
-	fmt.Println(colorText(t.accent, "Or : profile add all"))
+	fmt.Println("\n" + t.paint(t.accent, "Use: profile add <number>"))
+	fmt.Println(t.paint(t.accent, "Or : profile add all"))
 }
 
 func (p *player) showHelp() {
 	t := p.theme()
 	fmt.Println()
-	fmt.Println(colorText(t.accent, "Commands:"))
-	fmt.Print(colorText(t.text, `
+	fmt.Println(t.paint(t.accent, "Commands:"))
+	fmt.Print(t.paint(t.text, `
   playlist load <url>  (plld) Load YouTube playlist
   playlist save        (plsv) Save loaded URL playlist to local library
   playlist show        (plsh) Show loaded playlist
@@ -685,7 +785,7 @@ func (p *player) showHelp() {
   shuffle on|off       Toggle shuffle
   autorec on|off       Toggle YouTube recommendations
   repeat on|off        Toggle repeat playlist
-  theme orange|default Display Walkman orange or default theme
+  theme <1|2|3>        (t) Switch theme (1: Original, 2: Walkman Hitam, 3: Walkman Orange)
   status               Show playback status
   lyrics               (ly) Show lyrics
   thumbnail            (tb) Show color thumbnail
@@ -695,8 +795,8 @@ func (p *player) showHelp() {
   quit                 Exit player
 `))
 	fmt.Println()
-	fmt.Println(colorText(t.accent, "Keys:"))
-	fmt.Print(colorText(t.text, `
+	fmt.Println(t.paint(t.accent, "Keys:"))
+	fmt.Print(t.paint(t.text, `
   Space  Play/Pause
   Left   Previous song (Ctrl+Left: Rewind 10s)
   Right  Next song (Ctrl+Right: Forward 10s)
@@ -708,7 +808,7 @@ func (p *player) showHelp() {
   F7     Toggle Shuffle
   F8     Toggle Auto Recommendation
   F9     Toggle Auto Thumbnail
-  F10    Toggle Walkman Orange Mode
+  F10    Cycle Theme (1: Original / 2: Walkman Hitam / 3: Walkman Orange)
 
 System media keys (work even when window is not focused):
   Play/Pause, Stop, Next Track, Previous Track

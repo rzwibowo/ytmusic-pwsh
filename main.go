@@ -37,7 +37,7 @@ type player struct {
 	lyricsLoading    bool
 	showSyncedLyrics bool
 	autoThumbnail    bool
-	orangeMode       bool
+	themeMode        int
 }
 
 func main() {
@@ -68,6 +68,7 @@ func main() {
 		httpClient:    &http.Client{Timeout: 10 * time.Second},
 		currentIndex:  -1,
 		autoRecommend: true,
+		themeMode:     themeOriginal,
 	}
 	if err := p.startVLC(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -84,18 +85,22 @@ func main() {
 		os.Exit(1)
 	}
 	defer input.close()
+	defer fmt.Print(ansiReset)
 	p.console = input
 	p.mediaCommands = make(chan string, 4)
 	go listenMediaKeys(p.mediaCommands)
 	p.windowsMedia = startWindowsMediaSession(p.mediaCommands)
 	defer p.windowsMedia.close()
 
-	if p.orangeMode {
+	if p.themeMode == themeWalkmanOrange {
+		p.clearScreen()
+	}
+	if p.isWalkmanTheme() {
 		t := p.theme()
 		setConsoleTitle("W. Walkman — ytplayer go")
-		fmt.Println(colorText(t.accent, "\n========================================\n W. WALKMAN ORANGE MODE — ytplayer go\n========================================"))
-		fmt.Println(colorText(t.text, fmt.Sprintf("VLC HTTP port: %d", cfg.HTTPPort)))
-		fmt.Println(colorText(t.text, "Media keys: global Play/Pause, Stop, Next, Prev active"))
+		fmt.Println(t.paint(t.accent, fmt.Sprintf("\n========================================\n W. WALKMAN (%s) — ytplayer go\n========================================", strings.ToUpper(p.themeName()))))
+		fmt.Println(t.paint(t.text, fmt.Sprintf("VLC HTTP port: %d", cfg.HTTPPort)))
+		fmt.Println(t.paint(t.text, "Media keys: global Play/Pause, Stop, Next, Prev active"))
 	} else {
 		setConsoleTitle("ytplayer go")
 		fmt.Printf("\n========================================\n ytplayer go\n========================================\nVLC HTTP port: %d\n", cfg.HTTPPort)
@@ -109,7 +114,7 @@ func main() {
 		}
 		cleared := false
 		if !strings.HasPrefix(command, "__") || command == "__playlist_up" || command == "__playlist_down" || command == "__toggle_lyrics" || command == "__toggle_autothumbnail" || command == "__toggle_playback" || command == "__toggle_theme" {
-			clearScreen()
+			p.clearScreen()
 			cleared = true
 		}
 		if !p.execute(command) {
@@ -125,12 +130,47 @@ func main() {
 	fmt.Println("\nBye...")
 }
 
-func clearScreen() {
-	cmd := exec.Command("cmd", "/c", "cls")
-	cmd.Stdout = os.Stdout
-	_ = cmd.Run()
-	// Fallback ANSI just in case
-	fmt.Print("\x1b[2J\x1b[3J\x1b[H")
+func (p *player) clearScreen() {
+	if p.console != nil && p.themeMode != themeWalkmanOrange {
+		cmd := exec.Command("cmd", "/c", "cls")
+		cmd.Stdout = os.Stdout
+		_ = cmd.Run()
+	}
+	fmt.Print(p.theme().reset + "\x1b[2J\x1b[3J\x1b[H")
+}
+
+func (p *player) setTheme(mode int) {
+	p.themeMode = normalizeTheme(mode)
+	p.saveState()
+	if p.isWalkmanTheme() {
+		setConsoleTitle("W. Walkman — ytplayer go")
+	} else {
+		setConsoleTitle("ytplayer go")
+	}
+	p.clearScreen()
+	t := p.theme()
+	fmt.Println(t.paint(t.accent, fmt.Sprintf("Theme %d: %s", p.themeMode, p.themeName())))
+}
+
+func (p *player) showThemes() {
+	t := p.theme()
+	fmt.Println("\n" + t.paint(t.accent, "Themes:"))
+	items := []struct {
+		mode int
+		name string
+	}{
+		{themeOriginal, "Original"},
+		{themeWalkmanBlack, "Walkman Hitam"},
+		{themeWalkmanOrange, "Walkman Orange"},
+	}
+	for _, item := range items {
+		if normalizeTheme(p.themeMode) == item.mode {
+			fmt.Printf("%s %d. %s\n", t.paint(t.highlight, ">"), item.mode, t.paint(t.highlight, item.name))
+		} else {
+			fmt.Println(t.paint(t.text, fmt.Sprintf("  %d. %s", item.mode, item.name)))
+		}
+	}
+	fmt.Println("\n" + t.paint(t.accent, "Use: t 1 | t 2 | t 3 (or F10)"))
 }
 
 func ensureDirectories(cfg Config) error {
@@ -182,26 +222,23 @@ func (p *player) execute(command string) bool {
 		} else {
 			fmt.Println("Auto Thumbnail (F9): OFF")
 		}
-	case lower == "__toggle_theme" || lower == "theme":
-		p.orangeMode = !p.orangeMode
-		p.saveState()
-		if p.orangeMode {
-			setConsoleTitle("W. Walkman — ytplayer go")
-			fmt.Println(colorText(p.theme().accent, "Walkman Orange Mode (F10): ON"))
-		} else {
-			setConsoleTitle("ytplayer go")
-			fmt.Println("Walkman Orange Mode (F10): OFF (Default)")
+	case lower == "__toggle_theme":
+		next := (normalizeTheme(p.themeMode) % 3) + 1
+		p.setTheme(next)
+	case lower == "theme":
+		p.showThemes()
+	case strings.HasPrefix(lower, "theme "):
+		arg := strings.ToLower(argumentAfter(command, "theme "))
+		switch arg {
+		case "1", "original", "default":
+			p.setTheme(themeOriginal)
+		case "2", "hitam", "black", "dark", "walkman":
+			p.setTheme(themeWalkmanBlack)
+		case "3", "orange":
+			p.setTheme(themeWalkmanOrange)
+		default:
+			fmt.Println("Invalid theme. Use: t 1 (Original), t 2 (Walkman Hitam), t 3 (Walkman Orange)")
 		}
-	case lower == "theme orange" || lower == "theme walkman":
-		p.orangeMode = true
-		p.saveState()
-		setConsoleTitle("W. Walkman — ytplayer go")
-		fmt.Println(colorText(p.theme().accent, "Theme: Walkman Orange Mode (ON)"))
-	case lower == "theme default":
-		p.orangeMode = false
-		p.saveState()
-		setConsoleTitle("ytplayer go")
-		fmt.Println("Theme: Default")
 	case lower == "__toggle_shuffle":
 		p.shuffle = !p.shuffle
 		p.saveState()
@@ -470,6 +507,7 @@ func commandAliases() []commandAlias {
 		{"q", "queue"},
 		{"ly", "lyrics"},
 		{"tb", "thumbnail"},
+		{"t", "theme"},
 	}
 }
 
@@ -505,8 +543,9 @@ func baseCommands() []string {
 		"autorec off",
 		"repeat on",
 		"repeat off",
-		"theme orange",
-		"theme default",
+		"theme 1",
+		"theme 2",
+		"theme 3",
 		"status",
 		"lyrics",
 		"thumbnail",

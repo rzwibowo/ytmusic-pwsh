@@ -26,10 +26,10 @@ func (p *player) playSong(index int) {
 		go p.fetchLyricsSilent(&song)
 	}
 	nowTitle := song.nowPlayingTitle()
-	if p.orangeMode {
+	if p.isWalkmanTheme() {
 		t := p.theme()
 		setConsoleTitle("▶ " + nowTitle + " — W. Walkman")
-		fmt.Printf("\n%s\n%s\n", colorText(t.accent, "Now Playing:"), colorText(t.playing, nowTitle))
+		fmt.Printf("\n%s\n%s\n", t.paint(t.accent, "Now Playing:"), t.paint(t.playing, nowTitle))
 	} else {
 		setConsoleTitle("▶️ " + nowTitle + " — ytplayer go")
 		fmt.Printf("\nNow Playing:\n%s\n", nowTitle)
@@ -146,7 +146,7 @@ func (p *player) nextIndex() int {
 }
 
 func (p *player) finishPlaylist(message string) {
-	if p.orangeMode {
+	if p.isWalkmanTheme() {
 		setConsoleTitle("■ ytplayer go")
 	} else {
 		setConsoleTitle("⏹️ ytplayer go")
@@ -207,7 +207,7 @@ func (p *player) autoNext(status *vlcStatus) bool {
 	}
 	if status.State == "stopped" && p.autoAdvanceArmed {
 		p.autoAdvanceArmed = false
-		clearScreen()
+		p.clearScreen()
 		next := p.nextIndex()
 		if next < 0 {
 			p.finishPlaylist("Playlist finished.")

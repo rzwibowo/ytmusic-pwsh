@@ -79,10 +79,11 @@ func (p *player) showThumbnail() {
 		fmt.Println("Could not render color thumbnail:", err)
 		return
 	}
+	t := p.theme()
 	width := clamp(p.cfg.ThumbnailWidth, 8, maxInt(8, terminalWidth()-2))
 	availableRows := maxInt(4, terminalHeight()-p.expectedStatusLinesCount()-8)
-	fmt.Printf("\n%s\n", colorText(p.theme().accent, "Thumbnail: "+song.nowPlayingTitle()))
-	renderThumbnail(img, width, availableRows, p.orangeMode)
+	fmt.Printf("\n%s\n", t.paint(t.accent, "Thumbnail: "+song.nowPlayingTitle()))
+	renderThumbnail(img, width, availableRows, p.themeMode == themeWalkmanBlack, t.reset)
 }
 
 func (p *player) showSearchThumbnail(raw string) {
@@ -97,10 +98,11 @@ func (p *player) showSearchThumbnail(raw string) {
 		fmt.Println("Could not load thumbnail:", err)
 		return
 	}
-	fmt.Printf("\n%s\n", colorText(p.theme().accent, "Thumbnail: "+song.Title))
+	t := p.theme()
+	fmt.Printf("\n%s\n", t.paint(t.accent, "Thumbnail: "+song.Title))
 	width := clamp(p.cfg.ThumbnailWidth, 8, maxInt(8, terminalWidth()-2))
 	availableRows := maxInt(4, terminalHeight()-p.expectedStatusLinesCount()-8)
-	renderThumbnail(img, width, availableRows, p.orangeMode)
+	renderThumbnail(img, width, availableRows, p.themeMode == themeWalkmanBlack, t.reset)
 }
 
 func (p *player) fetchThumbnailImage(videoID string) (image.Image, error) {
@@ -130,16 +132,19 @@ func thumbnailPixelRGB(c interface{ RGBA() (uint32, uint32, uint32, uint32) }, o
 	return uint8(lum), uint8(lum * 48 / 100), uint8(lum * 5 / 100)
 }
 
-func renderThumbnail(img image.Image, width, rows int, orangeMode bool) {
+func renderThumbnail(img image.Image, width, rows int, amberTint bool, reset string) {
+	if reset == "" {
+		reset = ansiReset
+	}
 	width, pixelHeight := thumbnailRenderSize(img.Bounds(), width, rows)
 	for y := 0; y < pixelHeight; y += 2 {
 		for x := 0; x < width; x++ {
-			tr, tg, tb := thumbnailPixelRGB(sampleImage(img, x, y, width, pixelHeight), orangeMode)
-			br, bg, bb := thumbnailPixelRGB(sampleImage(img, x, y+1, width, pixelHeight), orangeMode)
+			tr, tg, tb := thumbnailPixelRGB(sampleImage(img, x, y, width, pixelHeight), amberTint)
+			br, bg, bb := thumbnailPixelRGB(sampleImage(img, x, y+1, width, pixelHeight), amberTint)
 			fmt.Printf("\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm▀",
 				tr, tg, tb, br, bg, bb)
 		}
-		fmt.Print("\x1b[0m\n")
+		fmt.Print(reset + "\n")
 	}
 }
 
@@ -288,9 +293,9 @@ func (p *player) showLyrics() {
 	}
 	t := p.theme()
 	fmt.Printf("\n%s\n\n%s\n\n%s\n",
-		colorText(t.accent, result.TrackName+" - "+result.ArtistName),
-		colorText(t.text, strings.TrimSpace(lyrics)),
-		colorText(t.lyricDim, "Lyrics provided by LRCLIB"))
+		t.paint(t.accent, result.TrackName+" - "+result.ArtistName),
+		t.paint(t.text, strings.TrimSpace(lyrics)),
+		t.paint(t.lyricDim, "Lyrics provided by LRCLIB"))
 }
 
 func (p *player) fetchLyricsSilent(song *Song) {

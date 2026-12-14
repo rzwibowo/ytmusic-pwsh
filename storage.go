@@ -37,7 +37,13 @@ func (p *player) restore() {
 		p.repeatPlaylist = state.RepeatPlaylist
 		p.showSyncedLyrics = state.ShowSyncedLyrics
 		p.autoThumbnail = state.AutoThumbnail
-		p.orangeMode = state.OrangeMode
+		if state.Theme >= themeOriginal && state.Theme <= themeWalkmanOrange {
+			p.themeMode = state.Theme
+		} else if state.OrangeMode {
+			p.themeMode = themeWalkmanBlack
+		} else {
+			p.themeMode = themeOriginal
+		}
 	}
 	p.restoreLibrary()
 }
@@ -55,7 +61,7 @@ func (p *player) saveState() {
 		RepeatPlaylist:   p.repeatPlaylist,
 		ShowSyncedLyrics: p.showSyncedLyrics,
 		AutoThumbnail:    p.autoThumbnail,
-		OrangeMode:       p.orangeMode,
+		Theme:            normalizeTheme(p.themeMode),
 		CurrentIndex:     p.currentIndex,
 	}
 	if err := writeJSON(filepath.Join(p.cfg.DataDir, "state.json"), state); err != nil {

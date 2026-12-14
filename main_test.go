@@ -265,41 +265,77 @@ func TestYtDlpCommonArgs(t *testing.T) {
 }
 
 func TestWalkmanOrangeStatusLines(t *testing.T) {
-	p := &player{
-		orangeMode:   true,
-		currentIndex: 3,
-		playlist:     make([]Song, 28),
-		currentSong:  &Song{Title: "I do know why...", Artist: "Nelixon"},
-	}
-	status := &vlcStatus{State: "playing", Position: .5, Time: 45, Length: 93}
-	lines := p.statusLines(status, 60)
-	if len(lines) != p.expectedStatusLinesCount() || len(lines) != 5 {
-		t.Fatalf("len(statusLines) = %d, expected = %d (want 5)", len(lines), p.expectedStatusLinesCount())
-	}
-	if !strings.Contains(lines[0], "W. WALKMAN") || !strings.Contains(lines[0], "04/28") {
-		t.Fatalf("walkman header line = %q", lines[0])
-	}
-	if !strings.HasPrefix(lines[1], "▶ PLAYING |") {
-		t.Fatalf("status title line = %q, want prefix '▶ PLAYING |'", lines[1])
+	for _, tc := range []struct {
+		mode  int
+		label string
+	}{
+		{themeWalkmanBlack, "HITAM"},
+		{themeWalkmanOrange, "ORANGE"},
+	} {
+		p := &player{
+			themeMode:    tc.mode,
+			currentIndex: 3,
+			playlist:     make([]Song, 28),
+			currentSong:  &Song{Title: "I do know why...", Artist: "Nelixon"},
+		}
+		status := &vlcStatus{State: "playing", Position: .5, Time: 45, Length: 93}
+		lines := p.statusLines(status, 60)
+		if len(lines) != p.expectedStatusLinesCount() || len(lines) != 5 {
+			t.Fatalf("mode %d len(statusLines) = %d, expected = %d (want 5)", tc.mode, len(lines), p.expectedStatusLinesCount())
+		}
+		if !strings.Contains(lines[0], "W. WALKMAN") || !strings.Contains(lines[0], "04/28") {
+			t.Fatalf("mode %d walkman header line = %q", tc.mode, lines[0])
+		}
+		if !strings.HasPrefix(lines[1], "▶ PLAYING |") {
+			t.Fatalf("mode %d status title line = %q, want prefix '▶ PLAYING |'", tc.mode, lines[1])
+		}
+
+		p.showSyncedLyrics = true
+		linesWithLyrics := p.statusLines(status, 60)
+		if len(linesWithLyrics) != p.expectedStatusLinesCount() || len(linesWithLyrics) != 8 {
+			t.Fatalf("mode %d len(statusLines with lyrics) = %d, expected = %d (want 8)", tc.mode, len(linesWithLyrics), p.expectedStatusLinesCount())
+		}
+
+		idleHeader := walkmanHeaderLine(-1, 0, 60, tc.label)
+		if !strings.Contains(idleHeader, tc.label) {
+			t.Fatalf("idle header %q missing label %q", idleHeader, tc.label)
+		}
 	}
 
-	p.showSyncedLyrics = true
-	linesWithLyrics := p.statusLines(status, 60)
-	if len(linesWithLyrics) != p.expectedStatusLinesCount() || len(linesWithLyrics) != 8 {
-		t.Fatalf("len(statusLines with lyrics) = %d, expected = %d (want 8)", len(linesWithLyrics), p.expectedStatusLinesCount())
+	orangePlayer := &player{themeMode: themeWalkmanOrange}
+	if !strings.Contains(orangePlayer.theme().reset, walkmanBgOrange) {
+		t.Fatalf("themeWalkmanOrange reset = %q, want walkmanBgOrange", orangePlayer.theme().reset)
 	}
 }
 
 func TestThemeCommands(t *testing.T) {
-	p := &player{cfg: Config{DataDir: t.TempDir()}}
-	if !p.execute("theme orange") || !p.orangeMode {
-		t.Fatalf("theme orange: orangeMode = %v, want true", p.orangeMode)
+	p := &player{cfg: Config{DataDir: t.TempDir()}, themeMode: themeOriginal}
+	if !p.execute("t 2") || p.themeMode != themeWalkmanBlack {
+		t.Fatalf("t 2: themeMode = %d, want %d", p.themeMode, themeWalkmanBlack)
 	}
-	if !p.execute("theme default") || p.orangeMode {
-		t.Fatalf("theme default: orangeMode = %v, want false", p.orangeMode)
+	if !p.execute("t 3") || p.themeMode != themeWalkmanOrange {
+		t.Fatalf("t 3: themeMode = %d, want %d", p.themeMode, themeWalkmanOrange)
 	}
-	if !p.execute("__toggle_theme") || !p.orangeMode {
-		t.Fatalf("__toggle_theme: orangeMode = %v, want true", p.orangeMode)
+	if !p.execute("t 1") || p.themeMode != themeOriginal {
+		t.Fatalf("t 1: themeMode = %d, want %d", p.themeMode, themeOriginal)
+	}
+	if !p.execute("theme hitam") || p.themeMode != themeWalkmanBlack {
+		t.Fatalf("theme hitam: themeMode = %d, want %d", p.themeMode, themeWalkmanBlack)
+	}
+	if !p.execute("theme orange") || p.themeMode != themeWalkmanOrange {
+		t.Fatalf("theme orange: themeMode = %d, want %d", p.themeMode, themeWalkmanOrange)
+	}
+	if !p.execute("theme original") || p.themeMode != themeOriginal {
+		t.Fatalf("theme original: themeMode = %d, want %d", p.themeMode, themeOriginal)
+	}
+	if !p.execute("__toggle_theme") || p.themeMode != themeWalkmanBlack {
+		t.Fatalf("cycle 1: themeMode = %d, want %d", p.themeMode, themeWalkmanBlack)
+	}
+	if !p.execute("__toggle_theme") || p.themeMode != themeWalkmanOrange {
+		t.Fatalf("cycle 2: themeMode = %d, want %d", p.themeMode, themeWalkmanOrange)
+	}
+	if !p.execute("__toggle_theme") || p.themeMode != themeOriginal {
+		t.Fatalf("cycle 3: themeMode = %d, want %d", p.themeMode, themeOriginal)
 	}
 }
 
