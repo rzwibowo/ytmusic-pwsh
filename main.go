@@ -33,6 +33,10 @@ type player struct {
 	mediaCommands    chan string
 	windowsMedia     *windowsMediaSession
 	autoAdvanceArmed bool
+	playbackPending  bool
+	playbackStartedAt time.Time
+	streamFailRetries int
+	recQueue         []Song
 	currentLyrics    []LyricLine
 	lyricsLoading    bool
 	showSyncedLyrics bool
@@ -333,6 +337,8 @@ func (p *player) execute(command string) bool {
 		p.resume()
 	case lower == "stop":
 		p.autoAdvanceArmed = false
+		p.playbackPending = false
+		p.streamFailRetries = 0
 		_ = p.vlcRequest("pl_stop", nil)
 		setConsoleTitle("⏹️ ytplayer go")
 		fmt.Println("Stopped")
@@ -389,7 +395,7 @@ func (p *player) playSearchResult(raw string) {
 		return
 	}
 	song := p.searchResults[index]
-	p.playlist, p.currentSource, p.currentSong, p.currentIndex, p.queue = []Song{song}, nil, nil, -1, nil
+	p.playlist, p.currentSource, p.currentSong, p.currentIndex, p.queue, p.recQueue = []Song{song}, nil, nil, -1, nil, nil
 	p.savePlaylist()
 	p.playSong(0)
 }

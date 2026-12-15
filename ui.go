@@ -41,6 +41,7 @@ const (
 	ansiCyan           = "\x1b[36m"
 	ansiDarkGray       = "\x1b[90m"
 	ansiLightGreen     = "\x1b[92m"
+	ansiBrightYellow   = "\x1b[93m"
 	walkmanOrangeHot   = "\x1b[38;2;255;102;0m"
 	walkmanOrange      = "\x1b[38;2;255;140;0m"
 	walkmanAmberBright = "\x1b[38;2;255;188;66m"
@@ -180,7 +181,7 @@ func (p *player) theme() uiTheme {
 			barHead:     ansiLightGreen,
 			barEmpty:    ansiDarkGray,
 			timeText:    ansiDarkGray,
-			lyricActive: ansiYellow,
+			lyricActive: ansiBrightYellow,
 			lyricDim:    ansiDarkGray,
 			controls:    ansiCyan,
 			keys:        ansiCyan,
@@ -356,10 +357,7 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 			}
 		}
 
-		lyricIcon := " 🎵 "
-		if walkman {
-			lyricIcon = " ♪ "
-		}
+		lyricIcon := " ♪ "
 		lines = append(lines, truncateLine("   "+prevText, width))
 		lines = append(lines, truncateLine(lyricIcon+currText, width))
 		lines = append(lines, truncateLine("   "+nextText, width))

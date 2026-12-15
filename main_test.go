@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadConfigAcceptsUTF8BOM(t *testing.T) {
@@ -398,5 +399,88 @@ func TestRepeatCommands(t *testing.T) {
 	}
 	if !p.execute("__toggle_repeat") || !p.repeatPlaylist {
 		t.Fatalf("__toggle_repeat: repeatPlaylist = %v, want true", p.repeatPlaylist)
+	}
+}
+
+func TestIsPlayableRecommendation(t *testing.T) {
+	known := map[string]bool{"known1": true}
+	cases := []struct {
+		name  string
+		entry ytEntry
+		want  bool
+	}{
+		{"valid", ytEntry{ID: "vid1", Title: "Good Song"}, true},
+		{"seed", ytEntry{ID: "seed1", Title: "Seed Song"}, false},
+		{"known", ytEntry{ID: "known1", Title: "Already Played"}, false},
+		{"private", ytEntry{ID: "vid2", Title: "[Private video]"}, false},
+		{"deleted", ytEntry{ID: "vid3", Title: "[Deleted video]"}, false},
+		{"unavailable", ytEntry{ID: "vid4", Title: "[Unavailable video]"}, false},
+		{"upcoming", ytEntry{ID: "vid5", Title: "Premiere", LiveStatus: "is_upcoming"}, false},
+	}
+	for _, tc := range cases {
+		if got := isPlayableRecommendation(tc.entry, "seed1", known); got != tc.want {
+			t.Errorf("%s: isPlayableRecommendation() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestAutoNextRecoversFailedPendingPlayback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "rec2.webm"), []byte("audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	p := &player{
+		cfg: Config{
+			HTTPPort: srv.Listener.Addr().(*net.TCPAddr).Port,
+			DataDir:  dir,
+			CacheDir: dir,
+		},
+		httpClient:        srv.Client(),
+		autoRecommend:     true,
+		playlist:          []Song{{ID: "s1", Title: "Song 1"}},
+		currentIndex:      0,
+		recQueue:          []Song{{ID: "rec2", Title: "Recommended 2"}},
+		playbackPending:   true,
+		playbackStartedAt: time.Now().Add(-2 * time.Second),
+	}
+	p.currentSong = &p.playlist[0]
+
+	if !p.autoNext(&vlcStatus{State: "stopped"}) {
+		t.Fatal("autoNext() = false on failed pending playback, want true")
+	}
+	if p.currentSong == nil || p.currentSong.ID != "rec2" {
+		t.Fatalf("currentSong = %#v, want rec2", p.currentSong)
+	}
+	if p.streamFailRetries != 1 {
+		t.Fatalf("streamFailRetries = %d, want 1", p.streamFailRetries)
+	}
+
+	// Manual stop (playbackPending=false) must not auto-advance.
+	p.playbackPending = false
+	p.autoAdvanceArmed = false
+	if p.autoNext(&vlcStatus{State: "stopped"}) {
+		t.Fatal("autoNext() advanced after manual stop")
+	}
+}
+
+func TestDefaultThemeLyricIconVisible(t *testing.T) {
+	p := &player{
+		themeMode:        themeOriginal,
+		showSyncedLyrics: true,
+		currentSong:      &Song{Title: "A Song"},
+		currentLyrics:    []LyricLine{{TimeSeconds: 0, Text: "Hello world"}},
+	}
+	if got := p.theme().lyricActive; got != ansiBrightYellow {
+		t.Fatalf("default lyricActive = %q, want %q", got, ansiBrightYellow)
+	}
+	lines := p.statusLines(&vlcStatus{State: "playing", Time: 1, Length: 60}, 80)
+	if lines[3] != " ♪ Hello world" {
+		t.Fatalf("active lyric line = %q, want %q", lines[3], " ♪ Hello world")
 	}
 }

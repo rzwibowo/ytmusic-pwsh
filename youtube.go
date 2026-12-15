@@ -272,7 +272,21 @@ func (p *player) findProfilePlaylists(profile string) []PlaylistSource {
 	return results
 }
 
-func (p *player) recommendation(videoID string) *Song {
+func isPlayableRecommendation(entry ytEntry, seedID string, known map[string]bool) bool {
+	if entry.ID == "" || entry.Title == "" || entry.ID == seedID || known[entry.ID] {
+		return false
+	}
+	if entry.LiveStatus == "is_upcoming" {
+		return false
+	}
+	switch strings.TrimSpace(entry.Title) {
+	case "[Private video]", "[Deleted video]", "[Unavailable video]":
+		return false
+	}
+	return true
+}
+
+func (p *player) recommendations(videoID string) []Song {
 	if videoID == "" {
 		return nil
 	}
@@ -289,14 +303,27 @@ func (p *player) recommendation(videoID string) *Song {
 	for _, song := range p.playlist {
 		known[song.ID] = true
 	}
+	songs := make([]Song, 0, len(listing.Entries))
 	for _, entry := range listing.Entries {
-		if entry.ID != "" && entry.Title != "" && entry.ID != videoID && !known[entry.ID] {
-			song := songFromYtEntry(entry)
-			return &song
+		if isPlayableRecommendation(entry, videoID, known) {
+			known[entry.ID] = true
+			songs = append(songs, songFromYtEntry(entry))
 		}
 	}
-	fmt.Println("No new YouTube recommendation found")
-	return nil
+	if len(songs) == 0 {
+		fmt.Println("No new YouTube recommendation found")
+		return nil
+	}
+	return songs
+}
+
+func (p *player) recommendation(videoID string) *Song {
+	songs := p.recommendations(videoID)
+	if len(songs) == 0 {
+		return nil
+	}
+	song := songs[0]
+	return &song
 }
 
 func (p *player) streamURL(videoID, sourceURL string) string {

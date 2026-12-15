@@ -54,6 +54,7 @@ type ytEntry struct {
 	URL         string `json:"url"`
 	WebpageURL  string `json:"webpage_url"`
 	OriginalURL string `json:"original_url"`
+	LiveStatus  string `json:"live_status"`
 }
 
 type ytListing struct {

@@ -11,15 +11,16 @@ import (
 	"time"
 )
 
-func (p *player) playSong(index int) {
+func (p *player) playSong(index int) bool {
 	if index < 0 || index >= len(p.playlist) {
 		fmt.Println("Invalid song number")
-		return
+		return false
 	}
 	song := p.playlist[index]
 	p.currentSong = &p.playlist[index]
 	p.currentIndex = index
 	p.autoAdvanceArmed = false
+	p.playbackPending = false
 	p.currentLyrics = nil
 	if p.showSyncedLyrics {
 		p.lyricsLoading = true
@@ -44,25 +45,28 @@ func (p *player) playSong(index int) {
 		}
 		if err := p.playStream(cached); err != nil {
 			fmt.Println("VLC playback failed:", err)
-			return
+			return false
 		}
 	} else {
 		stream := p.streamURL(song.ID, song.SourceURL)
 		if stream == "" {
 			fmt.Println("Failed to get stream")
-			return
+			return false
 		}
 		if err := p.playStream(stream); err != nil {
 			fmt.Println("VLC playback failed:", err)
-			return
+			return false
 		}
 		if song.SourceURL == "" {
 			p.backgroundCache(song.ID)
 		}
 	}
+	p.playbackPending = true
+	p.playbackStartedAt = time.Now()
 	p.updateWindowsMediaTimeline("playing", 0, 0)
 	p.preloadNext()
 	p.saveState()
+	return true
 }
 
 func (p *player) mediaPlay() {
@@ -133,7 +137,7 @@ func (p *player) nextIndex() int {
 		return p.currentIndex + 1
 	}
 	if p.autoRecommend && p.currentSong != nil && p.currentSong.SourceURL == "" {
-		if recommendation := p.recommendation(p.currentSong.ID); recommendation != nil {
+		if recommendation := p.popRecommendation(); recommendation != nil {
 			p.playlist = append(p.playlist, *recommendation)
 			fmt.Printf("Recommended:\n%s\n", recommendation.Title)
 			return len(p.playlist) - 1
@@ -145,7 +149,50 @@ func (p *player) nextIndex() int {
 	return -1
 }
 
+func (p *player) popRecommendation() *Song {
+	known := make(map[string]bool, len(p.playlist))
+	for _, song := range p.playlist {
+		known[song.ID] = true
+	}
+	for len(p.recQueue) > 0 {
+		candidate := p.recQueue[0]
+		p.recQueue = p.recQueue[1:]
+		if !known[candidate.ID] {
+			return &candidate
+		}
+	}
+	p.recQueue = p.recommendations(p.currentSong.ID)
+	if len(p.recQueue) == 0 && len(p.playlist) > 0 && p.playlist[0].ID != p.currentSong.ID {
+		p.recQueue = p.recommendations(p.playlist[0].ID)
+	}
+	if len(p.recQueue) == 0 {
+		return nil
+	}
+	candidate := p.recQueue[0]
+	p.recQueue = p.recQueue[1:]
+	return &candidate
+}
+
+func (p *player) playNextWithFallback() bool {
+	for attempt := 0; attempt < 3; attempt++ {
+		next := p.nextIndex()
+		if next < 0 {
+			return false
+		}
+		if p.playSong(next) {
+			return true
+		}
+		if !p.autoRecommend {
+			return false
+		}
+	}
+	return false
+}
+
 func (p *player) finishPlaylist(message string) {
+	p.autoAdvanceArmed = false
+	p.playbackPending = false
+	p.streamFailRetries = 0
 	if p.isWalkmanTheme() {
 		setConsoleTitle("■ ytplayer go")
 	} else {
@@ -159,14 +206,10 @@ func (p *player) nextSong() {
 	if len(p.playlist) == 0 {
 		return
 	}
-	next := p.nextIndex()
-	if next < 0 {
-		p.autoAdvanceArmed = false
+	if !p.playNextWithFallback() {
 		_ = p.vlcRequest("pl_stop", nil)
 		p.finishPlaylist("End of playlist")
-		return
 	}
-	p.playSong(next)
 }
 
 func (p *player) prevSong() {
@@ -195,6 +238,19 @@ func (p *player) preloadNext() {
 	p.backgroundCache(p.playlist[next].ID)
 }
 
+func (p *player) advanceAutoNext(reason string) bool {
+	p.clearScreen()
+	fmt.Println(reason)
+	if !p.playNextWithFallback() {
+		p.finishPlaylist("Playlist finished.")
+		return true
+	}
+	if p.autoThumbnail {
+		p.showThumbnail()
+	}
+	return true
+}
+
 func (p *player) autoNext(status *vlcStatus) bool {
 	if p.currentSong == nil || status == nil {
 		return false
@@ -202,23 +258,28 @@ func (p *player) autoNext(status *vlcStatus) bool {
 	if status.State == "playing" {
 		if statusHasPlaybackProgress(status) {
 			p.autoAdvanceArmed = true
+			p.playbackPending = false
+			p.streamFailRetries = 0
 		}
 		return false
 	}
-	if status.State == "stopped" && p.autoAdvanceArmed {
+	if status.State != "stopped" {
+		return false
+	}
+	if p.autoAdvanceArmed {
 		p.autoAdvanceArmed = false
-		p.clearScreen()
-		next := p.nextIndex()
-		if next < 0 {
-			p.finishPlaylist("Playlist finished.")
-			return true
+		p.playbackPending = false
+		p.streamFailRetries = 0
+		return p.advanceAutoNext("Song finished. Playing next...")
+	}
+	if p.playbackPending && time.Since(p.playbackStartedAt) >= 1500*time.Millisecond {
+		p.playbackPending = false
+		canAdvance := p.autoRecommend || p.currentIndex+1 < len(p.playlist) || p.repeatPlaylist
+		if p.streamFailRetries < 2 && canAdvance {
+			p.streamFailRetries++
+			return p.advanceAutoNext("Stream stopped unexpectedly. Trying next...")
 		}
-		fmt.Println("Song finished. Playing next...")
-		p.playSong(next)
-		if p.autoThumbnail {
-			p.showThumbnail()
-		}
-		return true
+		p.streamFailRetries = 0
 	}
 	return false
 }
@@ -244,7 +305,7 @@ func (p *player) loadYouTubePlaylist(rawURL string) {
 	}
 	p.playlist = source.Songs
 	p.currentSource = source
-	p.currentIndex, p.currentSong = -1, nil
+	p.currentIndex, p.currentSong, p.recQueue = -1, nil, nil
 	p.savePlaylist()
 	fmt.Printf("\nPlaylist loaded:\n%d songs\n", len(p.playlist))
 }
@@ -257,7 +318,7 @@ func (p *player) playSingleURL(rawURL string) {
 		return
 	}
 	song := Song{ID: u.String(), Title: u.String(), SourceURL: u.String()}
-	p.playlist, p.currentSource, p.currentSong, p.currentIndex = []Song{song}, nil, nil, -1
+	p.playlist, p.currentSource, p.currentSong, p.currentIndex, p.recQueue = []Song{song}, nil, nil, -1, nil
 	p.playSong(0)
 }
 
@@ -357,7 +418,7 @@ func (p *player) useLocalPlaylist(index int, play bool) {
 		fmt.Println("Local playlist is empty")
 		return
 	}
-	p.playlist, p.currentSource, p.currentSong, p.currentIndex, p.queue = songs, nil, nil, -1, nil
+	p.playlist, p.currentSource, p.currentSong, p.currentIndex, p.queue, p.recQueue = songs, nil, nil, -1, nil, nil
 	p.savePlaylist()
 	p.saveState()
 	fmt.Printf("\nSelected playlist:\n%s (%d songs)\n", item.Title, len(songs))
