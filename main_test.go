@@ -287,8 +287,14 @@ func TestWalkmanOrangeStatusLines(t *testing.T) {
 		if !strings.Contains(lines[0], "W. WALKMAN") || !strings.Contains(lines[0], "04/28") {
 			t.Fatalf("mode %d walkman header line = %q", tc.mode, lines[0])
 		}
-		if !strings.HasPrefix(lines[1], "▶ PLAYING |") {
-			t.Fatalf("mode %d status title line = %q, want prefix '▶ PLAYING |'", tc.mode, lines[1])
+		if !strings.HasPrefix(lines[1], "(  > ) PLAYING |") {
+			t.Fatalf("mode %d status title line = %q, want prefix '(  > ) PLAYING |'", tc.mode, lines[1])
+		}
+		if paused := p.statusLines(&vlcStatus{State: "paused"}, 60); !strings.HasPrefix(paused[1], "( || ) PAUSED |") {
+			t.Fatalf("mode %d paused line = %q, want prefix '( || ) PAUSED |'", tc.mode, paused[1])
+		}
+		if stopped := p.statusLines(&vlcStatus{State: "stopped"}, 60); !strings.HasPrefix(stopped[1], "( [] ) STOPPED |") {
+			t.Fatalf("mode %d stopped line = %q, want prefix '( [] ) STOPPED |'", tc.mode, stopped[1])
 		}
 
 		p.showSyncedLyrics = true
@@ -306,6 +312,11 @@ func TestWalkmanOrangeStatusLines(t *testing.T) {
 	orangePlayer := &player{themeMode: themeWalkmanOrange}
 	if !strings.Contains(orangePlayer.theme().reset, walkmanBgOrange) {
 		t.Fatalf("themeWalkmanOrange reset = %q, want walkmanBgOrange", orangePlayer.theme().reset)
+	}
+	orangeTheme := orangePlayer.theme()
+	formatted := formatStatusTitleLine(orangeTheme, orangeTheme.badgePlaying, orangeTheme.playing, "(  > ) PLAYING | Song")
+	if !strings.Contains(formatted, orangeTheme.badgePlaying+"(  > )"+orangeTheme.reset) {
+		t.Fatalf("formatted status title line = %q, missing badge highlight", formatted)
 	}
 }
 
@@ -482,5 +493,55 @@ func TestDefaultThemeLyricIconVisible(t *testing.T) {
 	lines := p.statusLines(&vlcStatus{State: "playing", Time: 1, Length: 60}, 80)
 	if lines[3] != " ♪ Hello world" {
 		t.Fatalf("active lyric line = %q, want %q", lines[3], " ♪ Hello world")
+	}
+}
+
+func TestASCIIThumbnail(t *testing.T) {
+	chDark, _, _, _, _, _, _ := asciiCell(5, 5, 5)
+	chBright, fr, fg, fb, br, bg, bb := asciiCell(240, 120, 60)
+	chBlue, _, _, _, _, _, _ := asciiCell(20, 110, 220)
+	if chDark != ' ' {
+		t.Fatalf("dark pixel char = %q, want ' '", chDark)
+	}
+	if chBright == ' ' || chBlue == ' ' || chBlue == '.' {
+		t.Fatalf("vivid pixels mapped too sparse: bright=%q blue=%q", chBright, chBlue)
+	}
+	if !(fr > br && fg > bg && fb > bb) {
+		t.Fatalf("foreground (%d,%d,%d) should be brighter than background (%d,%d,%d)", fr, fg, fb, br, bg, bb)
+	}
+
+	// Ensure sampleCellRGB preserves original blue across all themes when amberTint=false.
+	img := image.NewRGBA(image.Rect(0, 0, 10, 10))
+	for y := 0; y < 10; y++ {
+		for x := 0; x < 10; x++ {
+			img.Set(x, y, color.RGBA{R: 15, G: 95, B: 210, A: 255})
+		}
+	}
+	sr, sg, sb := sampleCellRGB(img, 0, 0, 2, 2, false)
+	if sr != 15 || sg != 95 || sb != 210 {
+		t.Fatalf("sampleCellRGB(false) = (%d,%d,%d), want (15,95,210)", sr, sg, sb)
+	}
+
+	cols, rows := asciiThumbnailSize(image.Rect(0, 0, 480, 360), 48, 0)
+	if cols != 48 || rows != 18 {
+		t.Fatalf("asciiThumbnailSize() = %d, %d, want 48, 18", cols, rows)
+	}
+
+	p := &player{cfg: Config{DataDir: t.TempDir(), ThumbnailWidth: 32}}
+	if w := p.thumbnailRenderWidth(); w < 48 {
+		t.Fatalf("ASCII thumbnailRenderWidth() = %d, want >= 48", w)
+	}
+	if !p.execute("thumb block") || !p.blockThumbnail {
+		t.Fatalf("thumb block: blockThumbnail = %v, want true", p.blockThumbnail)
+	}
+	if !p.execute("thumb ascii") || p.blockThumbnail {
+		t.Fatalf("thumb ascii: blockThumbnail = %v, want false", p.blockThumbnail)
+	}
+
+	r1 := (&player{themeMode: themeOriginal}).thumbnailMaxRows()
+	r2 := (&player{themeMode: themeWalkmanBlack}).thumbnailMaxRows()
+	r3 := (&player{themeMode: themeWalkmanOrange}).thumbnailMaxRows()
+	if r1 != r2 || r2 != r3 {
+		t.Fatalf("thumbnailMaxRows() differs across themes: (%d, %d, %d)", r1, r2, r3)
 	}
 }

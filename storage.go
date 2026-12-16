@@ -37,6 +37,7 @@ func (p *player) restore() {
 		p.repeatPlaylist = state.RepeatPlaylist
 		p.showSyncedLyrics = state.ShowSyncedLyrics
 		p.autoThumbnail = state.AutoThumbnail
+		p.blockThumbnail = state.BlockThumbnail
 		if state.Theme >= themeOriginal && state.Theme <= themeWalkmanOrange {
 			p.themeMode = state.Theme
 		} else if state.OrangeMode {
@@ -61,6 +62,7 @@ func (p *player) saveState() {
 		RepeatPlaylist:   p.repeatPlaylist,
 		ShowSyncedLyrics: p.showSyncedLyrics,
 		AutoThumbnail:    p.autoThumbnail,
+		BlockThumbnail:   p.blockThumbnail,
 		Theme:            normalizeTheme(p.themeMode),
 		CurrentIndex:     p.currentIndex,
 	}

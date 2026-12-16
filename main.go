@@ -41,6 +41,7 @@ type player struct {
 	lyricsLoading    bool
 	showSyncedLyrics bool
 	autoThumbnail    bool
+	blockThumbnail   bool
 	themeMode        int
 }
 
@@ -340,7 +341,7 @@ func (p *player) execute(command string) bool {
 		p.playbackPending = false
 		p.streamFailRetries = 0
 		_ = p.vlcRequest("pl_stop", nil)
-		setConsoleTitle("⏹️ ytplayer go")
+		setConsoleTitle("[] ytplayer go")
 		fmt.Println("Stopped")
 		p.updateWindowsMedia("stopped")
 	case lower == "next":
@@ -353,6 +354,31 @@ func (p *player) execute(command string) bool {
 		p.showLyrics()
 	case lower == "thumbnail":
 		p.showThumbnail()
+	case lower == "thumb":
+		p.blockThumbnail = !p.blockThumbnail
+		p.saveState()
+		if p.blockThumbnail {
+			fmt.Println("Thumbnail mode: Block")
+		} else {
+			fmt.Println("Thumbnail mode: ASCII")
+		}
+		if p.currentSong != nil {
+			p.showThumbnail()
+		}
+	case lower == "thumb ascii":
+		p.blockThumbnail = false
+		p.saveState()
+		fmt.Println("Thumbnail mode: ASCII")
+		if p.currentSong != nil {
+			p.showThumbnail()
+		}
+	case lower == "thumb block":
+		p.blockThumbnail = true
+		p.saveState()
+		fmt.Println("Thumbnail mode: Block")
+		if p.currentSong != nil {
+			p.showThumbnail()
+		}
 	case lower == "now":
 		p.showThumbnail()
 		p.showLyrics()
@@ -447,7 +473,7 @@ func (p *player) pause() {
 	}
 	_ = p.vlcRequest("pl_pause", nil)
 	title := p.currentTitle()
-	setConsoleTitle("⏸️ " + title + " — ytplayer go")
+	setConsoleTitle("|| " + title + " — ytplayer go")
 	fmt.Println("Paused:", title)
 	p.updateWindowsMedia("paused")
 }
@@ -460,7 +486,7 @@ func (p *player) resume() {
 	}
 	_ = p.vlcRequest("pl_pause", nil)
 	title := p.currentTitle()
-	setConsoleTitle("▶️ " + title + " — ytplayer go")
+	setConsoleTitle("> " + title + " — ytplayer go")
 	fmt.Println("Playing:", title)
 	p.updateWindowsMedia("playing")
 }
@@ -555,6 +581,8 @@ func baseCommands() []string {
 		"status",
 		"lyrics",
 		"thumbnail",
+		"thumb ascii",
+		"thumb block",
 		"now",
 		"cache",
 		"help",

@@ -80,10 +80,10 @@ func (p *player) showThumbnail() {
 		return
 	}
 	t := p.theme()
-	width := clamp(p.cfg.ThumbnailWidth, 8, maxInt(8, terminalWidth()-2))
-	availableRows := maxInt(4, terminalHeight()-p.expectedStatusLinesCount()-8)
+	width := p.thumbnailRenderWidth()
+	availableRows := p.thumbnailMaxRows()
 	fmt.Printf("\n%s\n", t.paint(t.accent, "Thumbnail: "+song.nowPlayingTitle()))
-	renderThumbnail(img, width, availableRows, p.themeMode == themeWalkmanBlack, t.reset)
+	p.renderCover(img, width, availableRows, t.reset)
 }
 
 func (p *player) showSearchThumbnail(raw string) {
@@ -100,9 +100,33 @@ func (p *player) showSearchThumbnail(raw string) {
 	}
 	t := p.theme()
 	fmt.Printf("\n%s\n", t.paint(t.accent, "Thumbnail: "+song.Title))
-	width := clamp(p.cfg.ThumbnailWidth, 8, maxInt(8, terminalWidth()-2))
-	availableRows := maxInt(4, terminalHeight()-p.expectedStatusLinesCount()-8)
-	renderThumbnail(img, width, availableRows, p.themeMode == themeWalkmanBlack, t.reset)
+	width := p.thumbnailRenderWidth()
+	availableRows := p.thumbnailMaxRows()
+	p.renderCover(img, width, availableRows, t.reset)
+}
+
+func (p *player) thumbnailMaxRows() int {
+	reserved := 5
+	if p.showSyncedLyrics {
+		reserved += 3
+	}
+	return maxInt(4, terminalHeight()-reserved-7)
+}
+
+func (p *player) thumbnailRenderWidth() int {
+	target := p.cfg.ThumbnailWidth
+	if !p.blockThumbnail && target < 48 {
+		target = 48
+	}
+	return clamp(target, 8, maxInt(8, terminalWidth()-2))
+}
+
+func (p *player) renderCover(img image.Image, width, rows int, reset string) {
+	if p.blockThumbnail {
+		renderThumbnail(img, width, rows, false, reset)
+		return
+	}
+	renderASCIIThumbnail(img, width, rows, false, reset)
 }
 
 func (p *player) fetchThumbnailImage(videoID string) (image.Image, error) {
@@ -132,6 +156,78 @@ func thumbnailPixelRGB(c interface{ RGBA() (uint32, uint32, uint32, uint32) }, o
 	return uint8(lum), uint8(lum * 48 / 100), uint8(lum * 5 / 100)
 }
 
+const asciiRamp = " .,:;+=*o#%&$@"
+
+func asciiCell(r, g, b uint8) (ch byte, fr, fg, fb, br, bg, bb uint8) {
+	lum := (299*int(r) + 587*int(g) + 114*int(b)) / 1000
+	maxRGB := maxInt(int(r), maxInt(int(g), int(b)))
+	if maxRGB < 18 {
+		return ' ', r, g, b, r / 2, g / 2, b / 2
+	}
+	intensity := (lum + maxRGB) / 2
+	idx := intensity * (len(asciiRamp) - 1) / 255
+	ch = asciiRamp[idx]
+	fr = uint8(minInt(255, int(r)*125/100+18))
+	fg = uint8(minInt(255, int(g)*125/100+18))
+	fb = uint8(minInt(255, int(b)*125/100+18))
+	br = uint8(int(r) * 60 / 100)
+	bg = uint8(int(g) * 60 / 100)
+	bb = uint8(int(b) * 60 / 100)
+	return ch, fr, fg, fb, br, bg, bb
+}
+
+func sampleCellRGB(img image.Image, x, y, cols, rows int, amberTint bool) (uint8, uint8, uint8) {
+	b := img.Bounds()
+	x0 := b.Min.X + x*b.Dx()/cols
+	x1 := maxInt(x0+1, b.Min.X+(x+1)*b.Dx()/cols)
+	y0 := b.Min.Y + y*b.Dy()/rows
+	y1 := maxInt(y0+1, b.Min.Y+(y+1)*b.Dy()/rows)
+	stepX := maxInt(1, (x1-x0)/3)
+	stepY := maxInt(1, (y1-y0)/3)
+	var sumR, sumG, sumB, count int
+	for py := y0; py < y1; py += stepY {
+		for px := x0; px < x1; px += stepX {
+			r, g, bb, _ := img.At(px, py).RGBA()
+			sumR += int(r >> 8)
+			sumG += int(g >> 8)
+			sumB += int(bb >> 8)
+			count++
+		}
+	}
+	r8, g8, b8 := uint8(sumR/count), uint8(sumG/count), uint8(sumB/count)
+	if !amberTint {
+		return r8, g8, b8
+	}
+	lum := (299*int(r8) + 587*int(g8) + 114*int(b8)) / 1000
+	return uint8(lum), uint8(lum * 48 / 100), uint8(lum * 5 / 100)
+}
+
+func asciiThumbnailSize(bounds image.Rectangle, width, maxRows int) (int, int) {
+	rows := maxInt(2, int(math.Round(float64(bounds.Dy())/float64(bounds.Dx())*float64(width)*0.5)))
+	if maxRows > 0 && rows > maxRows {
+		rows = maxInt(2, maxRows)
+		derivedWidth := int(math.Round(float64(bounds.Dx()) / float64(bounds.Dy()) * float64(rows) * 2.0))
+		return maxInt(8, minInt(width, derivedWidth)), rows
+	}
+	return width, rows
+}
+
+func renderASCIIThumbnail(img image.Image, width, maxRows int, amberTint bool, reset string) {
+	if reset == "" {
+		reset = ansiReset
+	}
+	cols, rows := asciiThumbnailSize(img.Bounds(), width, maxRows)
+	for y := 0; y < rows; y++ {
+		for x := 0; x < cols; x++ {
+			r, g, b := sampleCellRGB(img, x, y, cols, rows, amberTint)
+			ch, fr, fg, fb, br, bg, bb := asciiCell(r, g, b)
+			fmt.Printf("\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm%c",
+				fr, fg, fb, br, bg, bb, ch)
+		}
+		fmt.Print(reset + "\n")
+	}
+}
+
 func renderThumbnail(img image.Image, width, rows int, amberTint bool, reset string) {
 	if reset == "" {
 		reset = ansiReset
@@ -139,8 +235,8 @@ func renderThumbnail(img image.Image, width, rows int, amberTint bool, reset str
 	width, pixelHeight := thumbnailRenderSize(img.Bounds(), width, rows)
 	for y := 0; y < pixelHeight; y += 2 {
 		for x := 0; x < width; x++ {
-			tr, tg, tb := thumbnailPixelRGB(sampleImage(img, x, y, width, pixelHeight), amberTint)
-			br, bg, bb := thumbnailPixelRGB(sampleImage(img, x, y+1, width, pixelHeight), amberTint)
+			tr, tg, tb := sampleCellRGB(img, x, y, width, pixelHeight, amberTint)
+			br, bg, bb := sampleCellRGB(img, x, y+1, width, pixelHeight, amberTint)
 			fmt.Printf("\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm▀",
 				tr, tg, tb, br, bg, bb)
 		}

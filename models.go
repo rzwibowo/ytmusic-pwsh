@@ -31,6 +31,7 @@ type savedState struct {
 	RepeatPlaylist   bool `json:"RepeatPlaylist"`
 	ShowSyncedLyrics bool `json:"ShowSyncedLyrics"`
 	AutoThumbnail    bool `json:"AutoThumbnail"`
+	BlockThumbnail   bool `json:"BlockThumbnail,omitempty"`
 	Theme            int  `json:"Theme"`
 	OrangeMode       bool `json:"OrangeMode,omitempty"`
 	CurrentIndex     int  `json:"CurrentIndex"`

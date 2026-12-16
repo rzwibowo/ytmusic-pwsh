@@ -65,13 +65,17 @@ type keyPress struct {
 }
 
 type uiTheme struct {
-	reset       string
-	accent      string
-	playing     string
-	paused      string
-	stopped     string
-	offline     string
-	barFrame    string
+	reset        string
+	accent       string
+	playing      string
+	paused       string
+	stopped      string
+	offline      string
+	badgePlaying string
+	badgePaused  string
+	badgeStopped string
+	badgeOffline string
+	barFrame     string
 	barFill     string
 	barHead     string
 	barEmpty    string
@@ -124,13 +128,17 @@ func (p *player) theme() uiTheme {
 	switch normalizeTheme(p.themeMode) {
 	case themeWalkmanBlack:
 		return uiTheme{
-			reset:       ansiReset,
-			accent:      walkmanOrangeHot,
-			playing:     walkmanAmberBright,
-			paused:      walkmanOrange,
-			stopped:     walkmanAmberDim,
-			offline:     ansiRed,
-			barFrame:    walkmanAmberDim,
+			reset:        ansiReset,
+			accent:       walkmanOrangeHot,
+			playing:      walkmanAmberBright,
+			paused:       walkmanOrange,
+			stopped:      walkmanAmberDim,
+			offline:      ansiRed,
+			badgePlaying: walkmanInkDark + "\x1b[48;2;255;188;66m",
+			badgePaused:  walkmanInkDark + "\x1b[48;2;255;140;0m",
+			badgeStopped: walkmanAmberText + "\x1b[48;2;94;47;10m",
+			badgeOffline: walkmanWhite + walkmanBgError,
+			barFrame:     walkmanAmberDim,
 			barFill:     walkmanOrange,
 			barHead:     walkmanAmberBright,
 			barEmpty:    walkmanTrackDim,
@@ -147,13 +155,17 @@ func (p *player) theme() uiTheme {
 		}
 	case themeWalkmanOrange:
 		return uiTheme{
-			reset:       ansiReset + walkmanBgOrange + walkmanWhite,
-			accent:      walkmanBgLight + walkmanInkDark,
-			playing:     walkmanBoldWht,
-			paused:      walkmanCream,
-			stopped:     walkmanCream,
-			offline:     walkmanBgError + walkmanWhite,
-			barFrame:    walkmanCream,
+			reset:        ansiReset + walkmanBgOrange + walkmanWhite,
+			accent:       walkmanBgLight + walkmanInkDark,
+			playing:      walkmanBoldWht,
+			paused:       walkmanCream,
+			stopped:      walkmanCream,
+			offline:      walkmanBgError + walkmanWhite,
+			badgePlaying: walkmanBgLight + walkmanInkDark,
+			badgePaused:  walkmanBoldWht + "\x1b[48;2;122;44;0m",
+			badgeStopped: walkmanCream + "\x1b[48;2;94;34;0m",
+			badgeOffline: walkmanBgError + walkmanWhite,
+			barFrame:     walkmanCream,
 			barFill:     walkmanWhite,
 			barHead:     walkmanBoldWht,
 			barEmpty:    walkmanBarGroov,
@@ -170,13 +182,17 @@ func (p *player) theme() uiTheme {
 		}
 	default:
 		return uiTheme{
-			reset:       ansiReset,
-			accent:      ansiYellow,
-			playing:     ansiGreen,
-			paused:      ansiYellow,
-			stopped:     ansiDarkGray,
-			offline:     ansiRed,
-			barFrame:    ansiDarkGray,
+			reset:        ansiReset,
+			accent:       ansiYellow,
+			playing:      ansiGreen,
+			paused:       ansiYellow,
+			stopped:      ansiDarkGray,
+			offline:      ansiRed,
+			badgePlaying: "\x1b[30;42m",
+			badgePaused:  "\x1b[30;43m",
+			badgeStopped: "\x1b[97;100m",
+			badgeOffline: "\x1b[97;41m",
+			barFrame:     ansiDarkGray,
 			barFill:     ansiGreen,
 			barHead:     ansiLightGreen,
 			barEmpty:    ansiDarkGray,
@@ -267,30 +283,18 @@ func walkmanHeaderLine(currentIndex, total, width int, label string) string {
 func (p *player) statusLines(status *vlcStatus, width int) []string {
 	t := p.theme()
 	walkman := p.isWalkmanTheme()
-	state, icon, position, elapsed, total := "VLC OFFLINE", "⏹️", 0, 0, 0
-	if walkman {
-		icon = "■"
-	}
+	state, icon, position, elapsed, total := "VLC OFFLINE", "( [] )", 0, 0, 0
 	if status != nil {
 		state = strings.ToUpper(status.State)
 		position = clamp(int(status.Position*100+0.5), 0, 100)
 		elapsed, total = maxInt(status.Time, 0), maxInt(status.Length, 0)
 		switch state {
 		case "PLAYING":
-			icon = "▶️"
-			if walkman {
-				icon = "▶"
-			}
+			icon = "(  > )"
 		case "PAUSED":
-			icon = "⏸️"
-			if walkman {
-				icon = "⏸"
-			}
+			icon = "( || )"
 		case "STOPPED":
-			icon = "⏹️"
-			if walkman {
-				icon = "■"
-			}
+			icon = "( [] )"
 		}
 	}
 	title := p.currentTitle()
@@ -437,19 +441,19 @@ func (p *player) writeStatus(status *vlcStatus) {
 	width := maxInt(20, terminalWidth()-1)
 	lines := p.statusLines(status, width)
 	position, elapsed, total := 0, 0, 0
-	stateColor := t.stopped
+	stateColor, badgeColor := t.stopped, t.badgeStopped
 	if status == nil {
-		stateColor = t.offline
+		stateColor, badgeColor = t.offline, t.badgeOffline
 	} else {
 		position = clamp(int(status.Position*100+0.5), 0, 100)
 		elapsed, total = maxInt(status.Time, 0), maxInt(status.Length, 0)
 		switch strings.ToLower(status.State) {
 		case "playing":
-			stateColor = t.playing
+			stateColor, badgeColor = t.playing, t.badgePlaying
 		case "paused":
-			stateColor = t.paused
+			stateColor, badgeColor = t.paused, t.badgePaused
 		case "stopped":
-			stateColor = t.stopped
+			stateColor, badgeColor = t.stopped, t.badgeStopped
 		}
 	}
 
@@ -471,7 +475,7 @@ func (p *player) writeStatus(status *vlcStatus) {
 		case walkman && i == 0:
 			writeStatusLine(t, t.accent, line)
 		case i == offset:
-			writeStatusLine(t, stateColor, line)
+			writeStatusLine(t, "", formatStatusTitleLine(t, badgeColor, stateColor, line))
 		case i == offset+1:
 			writeStatusLine(t, "", playbackProgressLine(position, elapsed, total, width, true, t))
 		case p.showSyncedLyrics && i >= offset+2 && i <= offset+4:
@@ -487,6 +491,13 @@ func (p *player) writeStatus(status *vlcStatus) {
 		}
 	}
 	fmt.Print("\x1b8")
+}
+
+func formatStatusTitleLine(t uiTheme, badgeColor, stateColor, line string) string {
+	if len(line) >= 6 && line[0] == '(' && line[5] == ')' {
+		return t.paint(badgeColor, line[:6]) + stateColor + line[6:]
+	}
+	return stateColor + line
 }
 
 func writeStatusLine(t uiTheme, color, line string) {
@@ -786,7 +797,8 @@ func (p *player) showHelp() {
   theme <1|2|3>        (t) Switch theme (1: Original, 2: Walkman Hitam, 3: Walkman Orange)
   status               Show playback status
   lyrics               (ly) Show lyrics
-  thumbnail            (tb) Show color thumbnail
+  thumbnail            (tb) Show cover thumbnail
+  thumb ascii|block    Switch cover art between ASCII art and blocks
   now                  Show thumbnail and lyrics
   cache                Show cache usage
   help                 Show this help
