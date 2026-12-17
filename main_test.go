@@ -284,7 +284,7 @@ func TestWalkmanOrangeStatusLines(t *testing.T) {
 		if len(lines) != p.expectedStatusLinesCount() || len(lines) != 5 {
 			t.Fatalf("mode %d len(statusLines) = %d, expected = %d (want 5)", tc.mode, len(lines), p.expectedStatusLinesCount())
 		}
-		if !strings.Contains(lines[0], "W. WALKMAN") || !strings.Contains(lines[0], "04/28") {
+		if !strings.Contains(lines[0], walkmanLogo+" WALKMAN") || !strings.Contains(lines[0], "04/28") {
 			t.Fatalf("mode %d walkman header line = %q", tc.mode, lines[0])
 		}
 		if !strings.HasPrefix(lines[1], "(  > ) PLAYING |") {
@@ -317,6 +317,12 @@ func TestWalkmanOrangeStatusLines(t *testing.T) {
 	formatted := formatStatusTitleLine(orangeTheme, orangeTheme.badgePlaying, orangeTheme.playing, "(  > ) PLAYING | Song")
 	if !strings.Contains(formatted, orangeTheme.badgePlaying+"(  > )"+orangeTheme.reset) {
 		t.Fatalf("formatted status title line = %q, missing badge highlight", formatted)
+	}
+	if got := orangePlayer.consoleTitle("", ""); got != walkmanLogo+" Walkman — ytplayer go" {
+		t.Fatalf("walkman idle consoleTitle = %q", got)
+	}
+	if got := orangePlayer.consoleTitle(">", "Song"); got != "> Song — "+walkmanLogo+" Walkman" {
+		t.Fatalf("walkman playing consoleTitle = %q", got)
 	}
 }
 

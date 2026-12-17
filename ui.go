@@ -31,6 +31,8 @@ const (
 	themeOriginal      = 1
 	themeWalkmanBlack  = 2
 	themeWalkmanOrange = 3
+
+	walkmanLogo = "⢳⡜⡷⠛●"
 )
 
 const (
@@ -267,7 +269,7 @@ func formatPlaybackTime(seconds int) string {
 }
 
 func walkmanHeaderLine(currentIndex, total, width int, label string) string {
-	left := "── W. WALKMAN "
+	left := "── " + walkmanLogo + " WALKMAN "
 	right := " " + label + " ──"
 	if total > 0 && currentIndex >= 0 {
 		right = fmt.Sprintf(" %02d/%02d ──", currentIndex+1, total)
@@ -275,7 +277,7 @@ func walkmanHeaderLine(currentIndex, total, width int, label string) string {
 	leftLen := len([]rune(left))
 	rightLen := len([]rune(right))
 	if leftLen+rightLen >= width {
-		return truncateLine("W. WALKMAN"+right, width)
+		return truncateLine(walkmanLogo+" WALKMAN"+right, width)
 	}
 	return left + strings.Repeat("─", width-leftLen-rightLen) + right
 }
@@ -562,9 +564,9 @@ func (p *player) promptLabel() string {
 	t := p.theme()
 	switch normalizeTheme(p.themeMode) {
 	case themeWalkmanOrange:
-		return t.paint(t.prompt, " W. walkman ") + " "
+		return t.paint(t.prompt, " "+walkmanLogo+" walkman ") + " "
 	case themeWalkmanBlack:
-		return t.paint(t.prompt, "W. walkman: ")
+		return t.paint(t.prompt, walkmanLogo+" walkman: ")
 	default:
 		return t.paint(t.prompt, "ytplayer: ")
 	}

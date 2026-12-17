@@ -100,14 +100,13 @@ func main() {
 	if p.themeMode == themeWalkmanOrange {
 		p.clearScreen()
 	}
+	p.setPlaybackTitle("", "")
 	if p.isWalkmanTheme() {
 		t := p.theme()
-		setConsoleTitle("W. Walkman — ytplayer go")
-		fmt.Println(t.paint(t.accent, fmt.Sprintf("\n========================================\n W. WALKMAN (%s) — ytplayer go\n========================================", strings.ToUpper(p.themeName()))))
+		fmt.Println(t.paint(t.accent, fmt.Sprintf("\n========================================\n %s WALKMAN (%s) — ytplayer go\n========================================", walkmanLogo, strings.ToUpper(p.themeName()))))
 		fmt.Println(t.paint(t.text, fmt.Sprintf("VLC HTTP port: %d", cfg.HTTPPort)))
 		fmt.Println(t.paint(t.text, "Media keys: global Play/Pause, Stop, Next, Prev active"))
 	} else {
-		setConsoleTitle("ytplayer go")
 		fmt.Printf("\n========================================\n ytplayer go\n========================================\nVLC HTTP port: %d\n", cfg.HTTPPort)
 		fmt.Println("Media keys: global Play/Pause, Stop, Next, Prev active")
 	}
@@ -147,11 +146,7 @@ func (p *player) clearScreen() {
 func (p *player) setTheme(mode int) {
 	p.themeMode = normalizeTheme(mode)
 	p.saveState()
-	if p.isWalkmanTheme() {
-		setConsoleTitle("W. Walkman — ytplayer go")
-	} else {
-		setConsoleTitle("ytplayer go")
-	}
+	p.setPlaybackTitle("", "")
 	p.clearScreen()
 	t := p.theme()
 	fmt.Println(t.paint(t.accent, fmt.Sprintf("Theme %d: %s", p.themeMode, p.themeName())))
@@ -341,7 +336,7 @@ func (p *player) execute(command string) bool {
 		p.playbackPending = false
 		p.streamFailRetries = 0
 		_ = p.vlcRequest("pl_stop", nil)
-		setConsoleTitle("[] ytplayer go")
+		p.setPlaybackTitle("[]", "")
 		fmt.Println("Stopped")
 		p.updateWindowsMedia("stopped")
 	case lower == "next":
@@ -473,7 +468,7 @@ func (p *player) pause() {
 	}
 	_ = p.vlcRequest("pl_pause", nil)
 	title := p.currentTitle()
-	setConsoleTitle("|| " + title + " — ytplayer go")
+	p.setPlaybackTitle("||", title)
 	fmt.Println("Paused:", title)
 	p.updateWindowsMedia("paused")
 }
@@ -486,7 +481,7 @@ func (p *player) resume() {
 	}
 	_ = p.vlcRequest("pl_pause", nil)
 	title := p.currentTitle()
-	setConsoleTitle("> " + title + " — ytplayer go")
+	p.setPlaybackTitle(">", title)
 	fmt.Println("Playing:", title)
 	p.updateWindowsMedia("playing")
 }

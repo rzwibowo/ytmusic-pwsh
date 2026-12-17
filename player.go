@@ -27,12 +27,11 @@ func (p *player) playSong(index int) bool {
 		go p.fetchLyricsSilent(&song)
 	}
 	nowTitle := song.nowPlayingTitle()
+	p.setPlaybackTitle(">", nowTitle)
 	if p.isWalkmanTheme() {
 		t := p.theme()
-		setConsoleTitle("> " + nowTitle + " — W. Walkman")
 		fmt.Printf("\n%s\n%s\n", t.paint(t.accent, "Now Playing:"), t.paint(t.playing, nowTitle))
 	} else {
-		setConsoleTitle("> " + nowTitle + " — ytplayer go")
 		fmt.Printf("\nNow Playing:\n%s\n", nowTitle)
 	}
 	cached := p.cacheFile(song.ID)
@@ -97,13 +96,13 @@ func (p *player) togglePlayback() {
 	case "playing":
 		_ = p.vlcRequest("pl_pause", nil)
 		title := p.currentTitle()
-		setConsoleTitle("|| " + title + " — ytplayer go")
+		p.setPlaybackTitle("||", title)
 		fmt.Println("Paused:", title)
 		p.updateWindowsMedia("paused")
 	case "paused":
 		_ = p.vlcRequest("pl_pause", nil)
 		title := p.currentTitle()
-		setConsoleTitle("> " + title + " — ytplayer go")
+		p.setPlaybackTitle(">", title)
 		fmt.Println("Playing:", title)
 		p.updateWindowsMedia("playing")
 	default:
@@ -189,11 +188,35 @@ func (p *player) playNextWithFallback() bool {
 	return false
 }
 
+func (p *player) consoleTitle(prefix, songTitle string) string {
+	brand := "ytplayer go"
+	if p.isWalkmanTheme() {
+		brand = walkmanLogo + " Walkman"
+	}
+	if songTitle != "" {
+		if prefix != "" {
+			return prefix + " " + songTitle + " — " + brand
+		}
+		return songTitle + " — " + brand
+	}
+	if prefix != "" {
+		return prefix + " " + brand
+	}
+	if p.isWalkmanTheme() {
+		return walkmanLogo + " Walkman — ytplayer go"
+	}
+	return brand
+}
+
+func (p *player) setPlaybackTitle(prefix, songTitle string) {
+	setConsoleTitle(p.consoleTitle(prefix, songTitle))
+}
+
 func (p *player) finishPlaylist(message string) {
 	p.autoAdvanceArmed = false
 	p.playbackPending = false
 	p.streamFailRetries = 0
-	setConsoleTitle("[] ytplayer go")
+	p.setPlaybackTitle("[]", "")
 	p.updateWindowsMedia("stopped")
 	fmt.Println(message)
 }
