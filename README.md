@@ -132,3 +132,10 @@ go build -o ytplayer.exe .
 ```
 
 Versi PowerShell lama tetap tersedia di `playerv2.ps1` sebagai referensi.
+
+## Penafian & Hak Cipta (Disclaimer)
+
+- **Tidak Ada Afiliasi**: Proyek ini adalah proyek sumber terbuka independen dan **tidak berafiliasi, tidak disponsori, tidak didukung, maupun memiliki hubungan resmi** dengan **YouTube / Google LLC**, **Sony Corporation**, **SponsorBlock**, atau **LRCLIB**.
+- **Merek Dagang & Hak Cipta**: **YouTube** adalah merek dagang dari Google LLC. **WALKMAN** adalah merek dagang terdaftar milik **Sony Corporation**. Seluruh merek dagang, hak cipta, dan hak kekayaan intelektual lainnya adalah milik masing-masing pemegang haknya dan sepenuhnya dihormati. Tema "Walkman" dalam aplikasi ini semata-mata merupakan penghormatan visual bertema retro dan bukan produk resmi Sony.
+- **Penggunaan yang Sah & Anti-Pembajakan**: Aplikasi ini ditujukan hanya untuk pemutaran pribadi dan non-komersial atas konten yang tersedia secara publik atau konten yang Anda miliki hak/izinnya melalui perangkat lunak pihak ketiga (`yt-dlp` dan VLC). Proyek ini **tidak** meng-host, mendistribusikan ulang, menggandakan, atau memfasilitasi pembajakan media maupun pelanggaran hak cipta. Pengguna bertanggung jawab penuh untuk mematuhi hukum hak cipta yang berlaku serta Ketentuan Layanan (*Terms of Service*) dari masing-masing platform yang diakses.
+

@@ -132,3 +132,10 @@ go build -o ytplayer.exe .
 ```
 
 The legacy PowerShell version remains in `playerv2.ps1` for reference.
+
+## Disclaimer & Legal Notice
+
+- **No Affiliation**: This is an independent open-source project and is **not affiliated with, endorsed by, sponsored by, or officially connected to** **YouTube / Google LLC**, **Sony Corporation**, **SponsorBlock**, or **LRCLIB**.
+- **Trademarks & Copyright**: **YouTube** is a trademark of Google LLC. **WALKMAN** is a registered trademark of **Sony Corporation**. All trademarks, service marks, and copyrights belong to their respective owners and are fully respected. The "Walkman" themes included in this project are purely a nostalgic visual tribute and do not represent an official Sony product.
+- **Intended Use & Anti-Piracy**: This software is intended solely for personal, non-commercial playback of publicly accessible streams or content you are authorized to access using third-party tools (`yt-dlp` and VLC). This project **does not** host, mirror, redistribute, or encourage media piracy or copyright infringement. Users are solely responsible for complying with applicable copyright laws and the Terms of Service of any third-party services accessed.
+
