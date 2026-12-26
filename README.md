@@ -1,24 +1,97 @@
-# YouTube Music Player
+# ytplayer go
 
-Pemutar musik YouTube berbasis terminal. Implementasi utama kini menggunakan Go
-dan menghasilkan satu executable Windows.
+🌐 **Bahasa:** **Indonesia** · [English](README.en.md) · [Basa Jawa](README.jv.md)
+
+Pemutar musik YouTube berbasis terminal dengan antarmuka interaktif, playback headless lewat VLC HTTP interface, SponsorBlock, lirik tersinkronisasi, dan tiga pilihan tema termasuk mode retro Walkman.
+
+## Tampilan
+
+### Cover Art ASCII, Lirik Tersinkronisasi & SponsorBlock (`Walkman Hitam`)
+![Walkman Cover Art dan Lirik](docs/screenshots/walkman-cover-lyrics.png)
+
+### Walkman Hitam (`t 2`)
+![Walkman Hitam](docs/screenshots/walkman-hitam.jpg)
+
+### Walkman Orange (`t 3`)
+![Walkman Orange](docs/screenshots/walkman-orange.png)
+
+### Original (`t 1`)
+![Original](docs/screenshots/original.jpg)
 
 ## Fitur
 
-- Pencarian, playlist, profile playlist, dan rekomendasi YouTube
-- Playback headless melalui VLC HTTP interface
-- Queue, shuffle, auto-next, preload, dan cache audio
-- Local playlist library dengan data yang kompatibel dengan versi PowerShell
-- Lirik LRCLIB dan thumbnail true-color di terminal
-- Hotkey Space, panah, F1, dan F8
-- Global media keys (Play/Pause, Stop, Next/Prev Track) via Windows RegisterHotKey
+- **Pencarian & Pemutaran**: cari lagu YouTube (`search`, `searchplay`, `searchqueue`), putar URL langsung (`playurl`), muat playlist YouTube, atau ambil playlist publik dari profil/channel.
+- **SponsorBlock (`F3`)**: melewati segmen non-musik secara otomatis (`sponsor`, `intro`, `outro`, `selfpromo`, `interaction`, `preview`, `music_offtopic`, `filler`) lengkap dengan penanda `▒` pada progress bar.
+- **3 Tema Tampilan (`F10`)**:
+  - `1` — **Original**
+  - `2` — **Walkman Hitam**
+  - `3` — **Walkman Orange**
+- **Playback Headless VLC**: kontrol via VLC HTTP interface dengan retry otomatis jika stream gagal di awal, preload lagu berikutnya, dan cache lokal otomatis.
+- **Navigasi Playlist**: queue, **Repeat Playlist (`F4`)**, **Shuffle (`F7`)**, **YouTube Auto Recommendation (`F8`)** (berfungsi untuk hasil pencarian, playlist, maupun `playurl` YouTube), serta Local Playlist Manager.
+- **Lirik & Cover Art**: lirik tersinkronisasi dari LRCLIB (`F6` / `lyrics`) dan cover thumbnail dalam mode **ASCII art** atau **block true-color** (`F9` / `thumbnail` / `thumb`).
+- **Integrasi Windows**: mengirim metadata *Now Playing* (judul, artis, status, progress waktu) ke **Windows Media Controls (SMTC)** serta mendukung **global media keys** (`Play/Pause`, `Stop`, `Next`, `Prev`) meski jendela terminal tidak sedang fokus.
+- **Autocomplete (`Tab`)**: melengkapi nama perintah dan alias di prompt.
+
+## Shortcut Keyboard
+
+| Tombol | Fungsi |
+|---|---|
+| `Space` | Play / Pause |
+| `Left` / `Right` | Lagu sebelumnya / berikutnya |
+| `Ctrl+Left` / `Ctrl+Right` | Mundur / Maju 10 detik |
+| `Up` / `Down` | Tampilkan item playlist sebelum / sesudahnya |
+| `F1` | Tampilkan bantuan |
+| `F3` | Toggle SponsorBlock (`ON` / `OFF`) |
+| `F4` | Toggle Repeat Playlist (`ON` / `OFF`) |
+| `F5` | Tampilkan seluruh playlist |
+| `F6` | Toggle Lirik Interaktif (`ON` / `OFF`) |
+| `F7` | Toggle Shuffle (`ON` / `OFF`) |
+| `F8` | Toggle Auto Recommendation (`ON` / `OFF`) |
+| `F9` | Toggle Auto Thumbnail (`ON` / `OFF`) |
+| `F10` | Siklus tema (`1: Original` -> `2: Walkman Hitam` -> `3: Walkman Orange`) |
+| Media Keys | Global Play/Pause, Stop, Next Track, Previous Track |
+
+## Perintah
+
+| Perintah | Alias | Keterangan |
+|---|---|---|
+| `search <keyword>` | `s` | Cari lagu di YouTube |
+| `searchplay <keyword>` | `sip` | Cari lalu langsung putar hasil pertama |
+| `searchqueue <keyword>` | `siq` | Cari lalu langsung masukkan hasil pertama ke queue |
+| `plays <number>` | `ps` | Putar lagu dari hasil pencarian |
+| `queues <number>` | `qs` | Masukkan lagu hasil pencarian ke queue |
+| `thumbs <number>` | `tbs` | Tampilkan thumbnail hasil pencarian |
+| `playurl <url>` | `pu` | Putar URL YouTube atau media langsung |
+| `play <number>` | `p` | Putar lagu dari playlist |
+| `queue <number>` / `queue` | `q` | Tambah lagu ke queue / lihat isi queue |
+| `pause` / `resume` / `stop` / `next` / `prev` | — | Kontrol playback |
+| `playlist load <url>` | `plld` | Muat playlist YouTube dari URL |
+| `playlist save` | `plsv` | Simpan playlist URL ke library lokal |
+| `playlist show` | `plsh` | Tampilkan seluruh playlist aktif |
+| `playlist manager` | `plmg` | Lihat daftar playlist lokal |
+| `playlist use <n>` | `plus` | Pilih playlist lokal tanpa memutar |
+| `playlist play <n>` | `plpy` | Pilih dan putar playlist lokal |
+| `playlist delete <n>` | `pldl` | Hapus playlist lokal |
+| `profile load <url\|@handle>` | `pfld` | Muat daftar playlist publik dari channel YouTube |
+| `profile show` | `pfsh` | Tampilkan hasil playlist profil |
+| `profile add <n\|all>` | `pfad` | Tambahkan playlist profil ke library lokal |
+| `sponsorblock on\|off` | `sb` | Aktifkan/nonaktifkan SponsorBlock (`sb` saja untuk toggle) |
+| `repeat on\|off` | — | Aktifkan/nonaktifkan Repeat Playlist |
+| `shuffle on\|off` | — | Aktifkan/nonaktifkan Shuffle |
+| `autorec on\|off` | — | Aktifkan/nonaktifkan Auto Recommendation |
+| `theme <1\|2\|3>` | `t` | Ganti tema (`1` Original, `2` Walkman Hitam, `3` Walkman Orange) |
+| `lyrics` | `ly` | Tampilkan lirik lagu |
+| `thumbnail` | `tb` | Tampilkan cover thumbnail |
+| `thumb ascii\|block` | — | Ubah mode cover art (atau `thumb` untuk toggle) |
+| `now` | — | Tampilkan thumbnail dan lirik |
+| `status` / `cache` / `help` / `quit` | — | Status playback, pemakaian cache, bantuan, keluar |
 
 ## Persyaratan
 
-- Go 1.25+ untuk build
+- Go 1.25+ (untuk build dari source)
 - VLC media player
-- Node.js sebagai JavaScript runtime `yt-dlp`
-- Koneksi internet
+- `yt-dlp` dan Node.js (atau JS runtime lain yang didukung `yt-dlp`: `deno`, `node`, `bun`, `quickjs`)
+- Koneksi internet (Windows untuk integrasi SMTC & global media keys)
 
 ## Setup
 
@@ -28,8 +101,7 @@ Jalankan:
 setup.bat
 ```
 
-Setup akan mendeteksi VLC dan Node.js, mengunduh `yt-dlp.exe`, membuat
-`config.json`, lalu membangun `ytplayer.exe`.
+Setup akan mendeteksi VLC dan Node.js, mengunduh `yt-dlp.exe`, membuat `config.json`, lalu membangun `ytplayer.exe`.
 
 ## Menjalankan
 
@@ -37,26 +109,25 @@ Setup akan mendeteksi VLC dan Node.js, mengunduh `yt-dlp.exe`, membuat
 runplayer.bat
 ```
 
-Atau:
+Atau langsung jalankan executable:
 
 ```powershell
 .\ytplayer.exe
 ```
 
-Port VLC dapat dioverride:
+Override port HTTP VLC jika diperlukan:
 
 ```powershell
 .\ytplayer.exe -http-port 9595
 ```
 
-Konfigurasi lokal disimpan di `config.json`. File tersebut sengaja tidak masuk
-Git karena berisi path executable spesifik komputer.
+Konfigurasi lokal disimpan di `config.json` (sengaja di-ignore Git karena berisi path executable spesifik komputer), sedangkan state pemutar dan playlist tersimpan di folder `data/`.
 
 ## Build Manual
 
 ```powershell
 $env:GOCACHE = "$PWD\.gocache"
-go test ./...
+go vet ./...
 go build -o ytplayer.exe .
 ```
 
