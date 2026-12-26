@@ -18,6 +18,7 @@ const (
 	keyDown      = 0x28
 	keyTab       = 0x09
 	keyF1        = 0x70
+	keyF3        = 0x72
 	keyF4        = 0x73
 	keyF5        = 0x74
 	keyF6        = 0x75
@@ -58,6 +59,7 @@ const (
 	walkmanCream       = "\x1b[38;2;255;232;204m"
 	walkmanInkDark     = "\x1b[38;2;30;11;0m"
 	walkmanBarGroov    = "\x1b[38;2;122;44;0m"
+	walkmanCyan        = "\x1b[38;2;96;210;255m"
 )
 
 type keyPress struct {
@@ -78,10 +80,11 @@ type uiTheme struct {
 	badgeStopped string
 	badgeOffline string
 	barFrame     string
-	barFill     string
-	barHead     string
-	barEmpty    string
-	timeText    string
+	barFill      string
+	barHead      string
+	barEmpty     string
+	barSkip      string
+	timeText     string
 	lyricActive string
 	lyricDim    string
 	controls    string
@@ -144,6 +147,7 @@ func (p *player) theme() uiTheme {
 			barFill:     walkmanOrange,
 			barHead:     walkmanAmberBright,
 			barEmpty:    walkmanTrackDim,
+			barSkip:     walkmanCyan,
 			timeText:    walkmanAmberDim,
 			lyricActive: walkmanAmberBright,
 			lyricDim:    walkmanAmberDim,
@@ -171,6 +175,7 @@ func (p *player) theme() uiTheme {
 			barFill:     walkmanWhite,
 			barHead:     walkmanBoldWht,
 			barEmpty:    walkmanBarGroov,
+			barSkip:     walkmanInkDark,
 			timeText:    walkmanWhite,
 			lyricActive: walkmanBoldWht,
 			lyricDim:    walkmanCream,
@@ -198,6 +203,7 @@ func (p *player) theme() uiTheme {
 			barFill:     ansiGreen,
 			barHead:     ansiLightGreen,
 			barEmpty:    ansiDarkGray,
+			barSkip:     ansiBrightYellow,
 			timeText:    ansiDarkGray,
 			lyricActive: ansiBrightYellow,
 			lyricDim:    ansiDarkGray,
@@ -303,7 +309,8 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 	firstLine := fmt.Sprintf("%s %s | %s", icon, state, title)
 
 	togglesLine := fmt.Sprintf(
-		"F4 Repeat: %s | F6 Lyrics: %s | F7 Shuffle: %s | F8 AutoRec: %s | F9 Thumb: %s | F10 Theme: {T}",
+		"F3 SB: %s | F4 Repeat: %s | F6 Lyrics: %s | F7 Shuffle: %s | F8 AutoRec: %s | F9 Thumb: %s | F10 Theme: {T}",
+		onOffPlaceholder(p.sponsorBlock),
 		onOffPlaceholder(p.repeatPlaylist),
 		onOffPlaceholder(p.showSyncedLyrics),
 		onOffPlaceholder(p.shuffle),
@@ -322,7 +329,7 @@ func (p *player) statusLines(status *vlcStatus, width int) []string {
 	}
 	lines = append(lines,
 		truncateLine(firstLine, width),
-		playbackProgressLine(position, elapsed, total, width, false, t),
+		p.playbackProgressLine(position, elapsed, total, width, false, t),
 	)
 
 	if p.showSyncedLyrics {
@@ -390,41 +397,82 @@ func onOffPlaceholder(v bool) string {
 	return "{0}"
 }
 
-func playbackProgressLine(position, elapsed, total, width int, colored bool, t uiTheme) string {
+func (p *player) playbackProgressLine(position, elapsed, total, width int, colored bool, t uiTheme) string {
 	elapsedTime := formatPlaybackTime(elapsed)
 	totalTime := formatPlaybackTime(total)
 	timeText := fmt.Sprintf(" %s / %s", elapsedTime, totalTime)
 	barWidth := maxInt(5, width-len([]rune(timeText))-2)
+	mask := p.skipMask(total, barWidth)
 	if !colored {
-		return truncateLine("["+seekBar(position, barWidth)+"]"+timeText, width)
+		return truncateLine("["+seekBar(position, barWidth, mask)+"]"+timeText, width)
 	}
-	return coloredSeekBar(position, barWidth, t) + t.timeText + timeText + t.reset
+	return coloredSeekBar(position, barWidth, mask, t) + t.timeText + timeText + t.reset
 }
 
-func seekBar(position, width int) string {
+func seekBar(position, width int, skipMask []bool) string {
 	if width <= 0 {
 		return ""
 	}
-	if position >= 100 {
-		return strings.Repeat("\u2593", width)
+	filled := width
+	head := -1
+	if position < 100 {
+		filled = clamp(position*width/100, 0, width-1)
+		head = filled
 	}
-	filled := position * width / 100
-	return strings.Repeat("\u2593", filled) + "\u2588" + strings.Repeat("\u2591", width-filled-1)
+	var b strings.Builder
+	b.Grow(width * 3)
+	for i := 0; i < width; i++ {
+		switch {
+		case i == head:
+			b.WriteRune('\u2588')
+		case i < len(skipMask) && skipMask[i]:
+			b.WriteRune('\u2592')
+		case i < filled:
+			b.WriteRune('\u2593')
+		default:
+			b.WriteRune('\u2591')
+		}
+	}
+	return b.String()
 }
 
-func coloredSeekBar(position, width int, t uiTheme) string {
+func coloredSeekBar(position, width int, skipMask []bool, t uiTheme) string {
 	if width <= 0 {
 		return ""
 	}
-	if position >= 100 {
-		return t.barFrame + "[" + t.barFill + strings.Repeat("\u2593", width) + t.reset + t.barFrame + "]"
+	filled := width
+	head := -1
+	if position < 100 {
+		filled = clamp(position*width/100, 0, width-1)
+		head = filled
 	}
-	filled := position * width / 100
-	return t.barFrame + "[" +
-		t.barFill + strings.Repeat("\u2588", filled) +
-		t.barHead + "\u2588" +
-		t.barEmpty + strings.Repeat("\u2591", maxInt(0, width-filled-1)) +
-		t.reset + t.barFrame + "]"
+	var b strings.Builder
+	b.WriteString(t.barFrame)
+	b.WriteByte('[')
+	lastColor := ""
+	for i := 0; i < width; i++ {
+		var color string
+		var ch rune
+		switch {
+		case i == head:
+			color, ch = t.barHead, '\u2588'
+		case i < len(skipMask) && skipMask[i]:
+			color, ch = t.barSkip, '\u2592'
+		case i < filled:
+			color, ch = t.barFill, '\u2588'
+		default:
+			color, ch = t.barEmpty, '\u2591'
+		}
+		if color != lastColor {
+			b.WriteString(color)
+			lastColor = color
+		}
+		b.WriteRune(ch)
+	}
+	b.WriteString(t.reset)
+	b.WriteString(t.barFrame)
+	b.WriteByte(']')
+	return b.String()
 }
 
 func truncateLine(line string, width int) string {
@@ -479,7 +527,7 @@ func (p *player) writeStatus(status *vlcStatus) {
 		case i == offset:
 			writeStatusLine(t, "", formatStatusTitleLine(t, badgeColor, stateColor, line))
 		case i == offset+1:
-			writeStatusLine(t, "", playbackProgressLine(position, elapsed, total, width, true, t))
+			writeStatusLine(t, "", p.playbackProgressLine(position, elapsed, total, width, true, t))
 		case p.showSyncedLyrics && i >= offset+2 && i <= offset+4:
 			if i == offset+3 {
 				writeStatusLine(t, t.lyricActive, line)
@@ -611,6 +659,8 @@ func (p *player) readCommand(input *consoleInput) string {
 				switch key.virtual {
 				case keyF1:
 					return p.submitCommand([]rune("help"))
+				case keyF3:
+					return p.submitCommand([]rune("__toggle_sponsorblock"))
 				case keyF4:
 					return p.submitCommand([]rune("__toggle_repeat"))
 				case keyF5:
@@ -663,7 +713,10 @@ func (p *player) readCommand(input *consoleInput) string {
 			if status != nil && p.currentSong != nil {
 				p.updateWindowsMediaTimeline(status.State, maxInt(status.Time, 0), maxInt(status.Length, 0))
 			}
-			if status != nil && status.State == "playing" {
+			skipped := p.checkSponsorBlock(status)
+			if skipped || p.playbackPending {
+				refresh = 250 * time.Millisecond
+			} else if status != nil && status.State == "playing" {
 				refresh = 750 * time.Millisecond
 			} else {
 				refresh = 2500 * time.Millisecond
@@ -672,6 +725,7 @@ func (p *player) readCommand(input *consoleInput) string {
 				p.writeStatus(status)
 			}
 			if p.autoNext(status) {
+				refresh = 400 * time.Millisecond
 				linesCount := p.expectedStatusLinesCount()
 				t := p.theme()
 				fmt.Print(strings.Repeat("\n", linesCount), p.promptLabel(), t.paint(t.text, string(buffer)))
@@ -796,6 +850,7 @@ func (p *player) showHelp() {
   shuffle on|off       Toggle shuffle
   autorec on|off       Toggle YouTube recommendations
   repeat on|off        Toggle repeat playlist
+  sponsorblock on|off  (sb) Toggle SponsorBlock skip non-music segments
   theme <1|2|3>        (t) Switch theme (1: Original, 2: Walkman Hitam, 3: Walkman Orange)
   status               Show playback status
   lyrics               (ly) Show lyrics
@@ -815,6 +870,7 @@ func (p *player) showHelp() {
   Up     Show previous playlist items
   Down   Show next playlist items
   F1     Show help
+  F3     Toggle SponsorBlock
   F4     Toggle Repeat Playlist
   F6     Toggle Interactive Lyrics
   F7     Toggle Shuffle

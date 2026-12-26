@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -549,5 +550,219 @@ func TestASCIIThumbnail(t *testing.T) {
 	r3 := (&player{themeMode: themeWalkmanOrange}).thumbnailMaxRows()
 	if r1 != r2 || r2 != r3 {
 		t.Fatalf("thumbnailMaxRows() differs across themes: (%d, %d, %d)", r1, r2, r3)
+	}
+}
+
+func TestYouTubeVideoID(t *testing.T) {
+	cases := []struct {
+		song *Song
+		want string
+	}{
+		{&Song{ID: "Nskf70DMR60"}, "Nskf70DMR60"},
+		{&Song{ID: "https://www.youtube.com/watch?v=Nskf70DMR60", SourceURL: "https://www.youtube.com/watch?v=Nskf70DMR60"}, "Nskf70DMR60"},
+		{&Song{ID: "https://youtu.be/Nskf70DMR60", SourceURL: "https://youtu.be/Nskf70DMR60"}, "Nskf70DMR60"},
+		{&Song{ID: "https://www.youtube.com/shorts/abc123XYZ00", SourceURL: "https://www.youtube.com/shorts/abc123XYZ00"}, "abc123XYZ00"},
+		{&Song{ID: "https://example.com/audio.mp3", SourceURL: "https://example.com/audio.mp3"}, ""},
+	}
+	for _, tc := range cases {
+		if got := youtubeVideoID(tc.song); got != tc.want {
+			t.Errorf("youtubeVideoID(%+v) = %q, want %q", tc.song, got, tc.want)
+		}
+	}
+}
+
+func TestMergeSkipSegments(t *testing.T) {
+	entries := []sponsorBlockEntry{
+		{Category: "music_offtopic", ActionType: "skip", Segment: []float64{0, 27.593}},
+		{Category: "intro", ActionType: "skip", Segment: []float64{0, 27.429}},
+		{Category: "poi_highlight", ActionType: "poi", Segment: []float64{45, 45}},
+		{Category: "music_offtopic", ActionType: "skip", Segment: []float64{264.473, 305.061}},
+	}
+	got := mergeSkipSegments(entries)
+	if len(got) != 2 {
+		t.Fatalf("len(mergeSkipSegments) = %d, want 2 (%#v)", len(got), got)
+	}
+	if got[0].Start != 0 || got[0].End != 27.593 {
+		t.Fatalf("merged[0] = %+v, want [0, 27.593]", got[0])
+	}
+	if got[1].Start != 264.473 || got[1].End != 305.061 {
+		t.Fatalf("merged[1] = %+v, want [264.473, 305.061]", got[1])
+	}
+}
+
+func TestSponsorBlockFetchAndSkip(t *testing.T) {
+	var vlcCommands []string
+	vlcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		vlcCommands = append(vlcCommands, r.URL.RawQuery)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer vlcSrv.Close()
+
+	sbSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{"category":"music_offtopic","actionType":"skip","segment":[0,27.593]},
+			{"category":"intro","actionType":"skip","segment":[0,27.429]},
+			{"category":"music_offtopic","actionType":"skip","segment":[264.473,305.061]}
+		]`))
+	}))
+	defer sbSrv.Close()
+
+	p := &player{
+		cfg: Config{
+			HTTPPort: vlcSrv.Listener.Addr().(*net.TCPAddr).Port,
+			DataDir:  t.TempDir(),
+		},
+		httpClient:      vlcSrv.Client(),
+		sponsorBlock:    true,
+		sponsorBlockURL: sbSrv.URL,
+		currentSong:     &Song{ID: "Nskf70DMR60", Title: "Test Song"},
+	}
+
+	p.setSkipSegments("Nskf70DMR60", nil)
+	p.fetchSponsorBlock("Nskf70DMR60")
+
+	if !p.checkSponsorBlock(&vlcStatus{State: "playing", Time: 0, Length: 305}) {
+		t.Fatal("checkSponsorBlock() at t=0 = false, want true")
+	}
+	if len(vlcCommands) != 1 || vlcCommands[0] != "command=seek&val=28" {
+		t.Fatalf("vlcCommands after intro skip = %v, want [command=seek&val=28]", vlcCommands)
+	}
+	// Repeating poll at t=10 should not re-skip the already skipped intro.
+	if p.checkSponsorBlock(&vlcStatus{State: "playing", Time: 10, Length: 305}) {
+		t.Fatal("checkSponsorBlock() re-skipped already skipped segment")
+	}
+	// Outro near end should trigger pl_stop so autoNext advances.
+	if !p.checkSponsorBlock(&vlcStatus{State: "playing", Time: 265, Length: 305}) {
+		t.Fatal("checkSponsorBlock() at outro = false, want true")
+	}
+	if len(vlcCommands) != 2 || vlcCommands[1] != "command=pl_stop" {
+		t.Fatalf("vlcCommands after outro skip = %v, want [command=seek&val=28 command=pl_stop]", vlcCommands)
+	}
+
+	// Verify toggle commands.
+	if !p.execute("sb off") || p.sponsorBlock {
+		t.Fatalf("sb off: sponsorBlock = %v, want false", p.sponsorBlock)
+	}
+	if !p.execute("sb on") || !p.sponsorBlock {
+		t.Fatalf("sb on: sponsorBlock = %v, want true", p.sponsorBlock)
+	}
+	if !p.execute("__toggle_sponsorblock") || p.sponsorBlock {
+		t.Fatalf("__toggle_sponsorblock: sponsorBlock = %v, want false", p.sponsorBlock)
+	}
+}
+
+func TestNextIndexAutoRecommendForYouTubePlayURL(t *testing.T) {
+	p := &player{
+		autoRecommend: true,
+		playlist: []Song{{
+			ID:        "https://www.youtube.com/watch?v=Nskf70DMR60",
+			Title:     "https://www.youtube.com/watch?v=Nskf70DMR60",
+			SourceURL: "https://www.youtube.com/watch?v=Nskf70DMR60",
+		}},
+		currentIndex: 0,
+		recQueue: []Song{
+			{ID: "Nskf70DMR60", Title: "Duplicate Seed"},
+			{ID: "rec2", Title: "Recommended Track"},
+		},
+	}
+	p.currentSong = &p.playlist[0]
+
+	if got := p.nextIndex(); got != 1 {
+		t.Fatalf("nextIndex() = %d, want 1", got)
+	}
+	if len(p.playlist) != 2 || p.playlist[1].ID != "rec2" {
+		t.Fatalf("playlist after nextIndex = %#v, want rec2 appended", p.playlist)
+	}
+
+	nonYT := &player{
+		autoRecommend: true,
+		playlist:      []Song{{ID: "https://example.com/song.mp3", SourceURL: "https://example.com/song.mp3"}},
+		currentIndex:  0,
+		recQueue:      []Song{{ID: "rec3", Title: "Should Not Pick"}},
+	}
+	nonYT.currentSong = &nonYT.playlist[0]
+	if got := nonYT.nextIndex(); got != -1 {
+		t.Fatalf("nextIndex() for non-YouTube URL = %d, want -1", got)
+	}
+}
+
+func TestAutoNextRetriesCurrentSongOnceBeforeAdvancing(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	for _, name := range []string{"s1.m4a", "rec2.webm"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("audio"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	parts := strings.Split(addr, ":")
+	port, _ := strconv.Atoi(parts[1])
+
+	p := &player{
+		cfg: Config{
+			HTTPPort:           port,
+			CacheDir:           dir,
+			DataDir:            dir,
+			PlaylistLibraryDir: dir,
+		},
+		httpClient:        srv.Client(),
+		autoRecommend:     true,
+		playlist:          []Song{{ID: "s1", Title: "Song 1"}},
+		currentIndex:      0,
+		recQueue:          []Song{{ID: "rec2", Title: "Recommended 2"}},
+		playbackPending:   true,
+		playbackStartedAt: time.Now().Add(-2 * time.Second),
+	}
+	p.currentSong = &p.playlist[0]
+
+	if !p.autoNext(&vlcStatus{State: "stopped"}) {
+		t.Fatal("first autoNext() = false, want true (retry current song)")
+	}
+	if p.currentSong == nil || p.currentSong.ID != "s1" || !p.streamRetried || !p.playbackPending {
+		t.Fatalf("after first retry: song=%#v retried=%v pending=%v", p.currentSong, p.streamRetried, p.playbackPending)
+	}
+
+	p.playbackStartedAt = time.Now().Add(-2 * time.Second)
+	if !p.autoNext(&vlcStatus{State: "stopped"}) {
+		t.Fatal("second autoNext() = false, want true (advance to next)")
+	}
+	if p.currentSong == nil || p.currentSong.ID != "rec2" || p.streamFailRetries != 1 || p.streamRetried {
+		t.Fatalf("after advance: song=%#v failRetries=%d retried=%v", p.currentSong, p.streamFailRetries, p.streamRetried)
+	}
+}
+
+func TestSponsorBlockProgressBar(t *testing.T) {
+	p := &player{
+		sponsorBlock: true,
+		currentSong:  &Song{ID: "Nskf70DMR60", Title: "Test"},
+		skipVideoID:  "Nskf70DMR60",
+		skipSegments: []skipSegment{
+			{Start: 0, End: 30},
+			{Start: 270, End: 300},
+		},
+	}
+
+	line := p.playbackProgressLine(50, 150, 300, 44, false, p.theme())
+	if !strings.Contains(line, "\u2592") {
+		t.Fatalf("progress line with SponsorBlock ON missing skip glyph: %q", line)
+	}
+	if !strings.Contains(line, "\u2588") || !strings.Contains(line, "\u2591") {
+		t.Fatalf("progress line missing head/empty glyphs: %q", line)
+	}
+
+	colored := p.playbackProgressLine(50, 150, 300, 44, true, p.theme())
+	if !strings.Contains(colored, p.theme().barSkip) || !strings.Contains(colored, "\u2592") {
+		t.Fatalf("colored progress line missing barSkip color or glyph: %q", colored)
+	}
+
+	p.sponsorBlock = false
+	offLine := p.playbackProgressLine(50, 150, 300, 44, false, p.theme())
+	if strings.Contains(offLine, "\u2592") {
+		t.Fatalf("progress line with SponsorBlock OFF still shows skip glyph: %q", offLine)
 	}
 }

@@ -336,7 +336,7 @@ func (p *player) streamURL(videoID, sourceURL string) string {
 		fmt.Println("yt-dlp not found:", err)
 		return ""
 	}
-	baseArgs := append(p.ytDlpCommonArgs(), "--no-playlist", "-f", "ba/b", "-g", target)
+	baseArgs := append(p.ytDlpCommonArgs(), "--no-playlist", "-f", "ba[ext=m4a]/ba/b", "-g", target)
 	if hasCookiesFile() && !hasCookiesFileArg(baseArgs) {
 		baseArgs = withCookiesFile(baseArgs)
 	}
@@ -392,7 +392,7 @@ func (p *player) backgroundCache(videoID string) {
 	}
 	target := "https://www.youtube.com/watch?v=" + url.QueryEscape(videoID)
 	output := p.cfg.CacheDir + stringPathSeparator() + videoID + ".%(ext)s"
-	cacheArgs := append(p.ytDlpCommonArgs(), "-f", "ba/b", "-o", output, target)
+	cacheArgs := append(p.ytDlpCommonArgs(), "-f", "ba[ext=m4a]/ba/b", "-o", output, target)
 	if hasCookiesFile() {
 		cacheArgs = withCookiesFile(cacheArgs)
 	}

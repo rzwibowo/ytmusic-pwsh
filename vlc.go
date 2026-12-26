@@ -48,6 +48,13 @@ func (p *player) seek(seconds int) {
 	_ = p.vlcRequest("seek&val="+val, nil)
 }
 
+func (p *player) seekTo(seconds int) {
+	if seconds < 0 {
+		seconds = 0
+	}
+	_ = p.vlcRequest("seek&val="+strconv.Itoa(seconds), nil)
+}
+
 func (p *player) getVLCStatus() (*vlcStatus, error) {
 	var status vlcStatus
 	if err := p.vlcRequest("", &status); err != nil {

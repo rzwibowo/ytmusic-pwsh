@@ -26,15 +26,16 @@ type PlaylistEntry struct {
 }
 
 type savedState struct {
-	Shuffle          bool `json:"Shuffle"`
-	AutoRecommend    bool `json:"AutoRecommend"`
-	RepeatPlaylist   bool `json:"RepeatPlaylist"`
-	ShowSyncedLyrics bool `json:"ShowSyncedLyrics"`
-	AutoThumbnail    bool `json:"AutoThumbnail"`
-	BlockThumbnail   bool `json:"BlockThumbnail,omitempty"`
-	Theme            int  `json:"Theme"`
-	OrangeMode       bool `json:"OrangeMode,omitempty"`
-	CurrentIndex     int  `json:"CurrentIndex"`
+	Shuffle          bool  `json:"Shuffle"`
+	AutoRecommend    bool  `json:"AutoRecommend"`
+	RepeatPlaylist   bool  `json:"RepeatPlaylist"`
+	SponsorBlock     *bool `json:"SponsorBlock,omitempty"`
+	ShowSyncedLyrics bool  `json:"ShowSyncedLyrics"`
+	AutoThumbnail    bool  `json:"AutoThumbnail"`
+	BlockThumbnail   bool  `json:"BlockThumbnail,omitempty"`
+	Theme            int   `json:"Theme"`
+	OrangeMode       bool  `json:"OrangeMode,omitempty"`
+	CurrentIndex     int   `json:"CurrentIndex"`
 }
 
 type vlcStatus struct {

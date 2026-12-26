@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,11 @@ type player struct {
 	shuffle          bool
 	autoRecommend    bool
 	repeatPlaylist   bool
+	sponsorBlock     bool
+	sponsorBlockURL  string
+	skipMu           sync.Mutex
+	skipVideoID      string
+	skipSegments     []skipSegment
 	currentSong      *Song
 	currentSource    *PlaylistSource
 	profileResults   []PlaylistSource
@@ -32,11 +38,12 @@ type player struct {
 	console          *consoleInput
 	mediaCommands    chan string
 	windowsMedia     *windowsMediaSession
-	autoAdvanceArmed bool
-	playbackPending  bool
+	autoAdvanceArmed  bool
+	playbackPending   bool
 	playbackStartedAt time.Time
 	streamFailRetries int
-	recQueue         []Song
+	streamRetried     bool
+	recQueue          []Song
 	currentLyrics    []LyricLine
 	lyricsLoading    bool
 	showSyncedLyrics bool
@@ -73,6 +80,7 @@ func main() {
 		httpClient:    &http.Client{Timeout: 10 * time.Second},
 		currentIndex:  -1,
 		autoRecommend: true,
+		sponsorBlock:  true,
 		themeMode:     themeOriginal,
 	}
 	if err := p.startVLC(); err != nil {
@@ -202,6 +210,16 @@ func (p *player) execute(command string) bool {
 		p.repeatPlaylist = !p.repeatPlaylist
 		p.saveState()
 		fmt.Println("Repeat Playlist (F4):", onOff(p.repeatPlaylist))
+	case lower == "__toggle_sponsorblock" || lower == "sponsorblock":
+		p.sponsorBlock = !p.sponsorBlock
+		p.saveState()
+		fmt.Println("SponsorBlock (F3):", onOff(p.sponsorBlock))
+		if p.sponsorBlock && p.currentSong != nil {
+			if vid := youtubeVideoID(p.currentSong); vid != "" {
+				p.setSkipSegments(vid, nil)
+				go p.fetchSponsorBlock(vid)
+			}
+		}
 	case lower == "__toggle_lyrics":
 		p.showSyncedLyrics = !p.showSyncedLyrics
 		p.saveState()
@@ -403,6 +421,20 @@ func (p *player) execute(command string) bool {
 		p.repeatPlaylist = false
 		p.saveState()
 		fmt.Println("Repeat Playlist OFF")
+	case lower == "sponsorblock on":
+		p.sponsorBlock = true
+		p.saveState()
+		fmt.Println("SponsorBlock ON")
+		if p.currentSong != nil {
+			if vid := youtubeVideoID(p.currentSong); vid != "" {
+				p.setSkipSegments(vid, nil)
+				go p.fetchSponsorBlock(vid)
+			}
+		}
+	case lower == "sponsorblock off":
+		p.sponsorBlock = false
+		p.saveState()
+		fmt.Println("SponsorBlock OFF")
 	default:
 		fmt.Println("\nUnknown command")
 	}
@@ -535,6 +567,7 @@ func commandAliases() []commandAlias {
 		{"ly", "lyrics"},
 		{"tb", "thumbnail"},
 		{"t", "theme"},
+		{"sb", "sponsorblock"},
 	}
 }
 
@@ -570,6 +603,8 @@ func baseCommands() []string {
 		"autorec off",
 		"repeat on",
 		"repeat off",
+		"sponsorblock on",
+		"sponsorblock off",
 		"theme 1",
 		"theme 2",
 		"theme 3",

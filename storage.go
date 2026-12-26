@@ -35,6 +35,9 @@ func (p *player) restore() {
 		p.shuffle = state.Shuffle
 		p.autoRecommend = state.AutoRecommend
 		p.repeatPlaylist = state.RepeatPlaylist
+		if state.SponsorBlock != nil {
+			p.sponsorBlock = *state.SponsorBlock
+		}
 		p.showSyncedLyrics = state.ShowSyncedLyrics
 		p.autoThumbnail = state.AutoThumbnail
 		p.blockThumbnail = state.BlockThumbnail
@@ -56,10 +59,12 @@ func (p *player) savePlaylist() {
 }
 
 func (p *player) saveState() {
+	sb := p.sponsorBlock
 	state := savedState{
 		Shuffle:          p.shuffle,
 		AutoRecommend:    p.autoRecommend,
 		RepeatPlaylist:   p.repeatPlaylist,
+		SponsorBlock:     &sb,
 		ShowSyncedLyrics: p.showSyncedLyrics,
 		AutoThumbnail:    p.autoThumbnail,
 		BlockThumbnail:   p.blockThumbnail,

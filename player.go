@@ -17,11 +17,19 @@ func (p *player) playSong(index int) bool {
 		return false
 	}
 	song := p.playlist[index]
+	if p.currentIndex != index {
+		p.streamRetried = false
+	}
 	p.currentSong = &p.playlist[index]
 	p.currentIndex = index
 	p.autoAdvanceArmed = false
 	p.playbackPending = false
 	p.currentLyrics = nil
+	vid := youtubeVideoID(&song)
+	p.setSkipSegments(vid, nil)
+	if p.sponsorBlock && vid != "" {
+		go p.fetchSponsorBlock(vid)
+	}
 	if p.showSyncedLyrics {
 		p.lyricsLoading = true
 		go p.fetchLyricsSilent(&song)
@@ -135,7 +143,7 @@ func (p *player) nextIndex() int {
 	if p.currentIndex+1 < len(p.playlist) {
 		return p.currentIndex + 1
 	}
-	if p.autoRecommend && p.currentSong != nil && p.currentSong.SourceURL == "" {
+	if p.autoRecommend && p.currentSong != nil && youtubeVideoID(p.currentSong) != "" {
 		if recommendation := p.popRecommendation(); recommendation != nil {
 			p.playlist = append(p.playlist, *recommendation)
 			fmt.Printf("Recommended:\n%s\n", recommendation.Title)
@@ -149,9 +157,12 @@ func (p *player) nextIndex() int {
 }
 
 func (p *player) popRecommendation() *Song {
-	known := make(map[string]bool, len(p.playlist))
+	known := make(map[string]bool, len(p.playlist)*2)
 	for _, song := range p.playlist {
 		known[song.ID] = true
+		if vid := youtubeVideoID(&song); vid != "" {
+			known[vid] = true
+		}
 	}
 	for len(p.recQueue) > 0 {
 		candidate := p.recQueue[0]
@@ -160,9 +171,13 @@ func (p *player) popRecommendation() *Song {
 			return &candidate
 		}
 	}
-	p.recQueue = p.recommendations(p.currentSong.ID)
-	if len(p.recQueue) == 0 && len(p.playlist) > 0 && p.playlist[0].ID != p.currentSong.ID {
-		p.recQueue = p.recommendations(p.playlist[0].ID)
+	seedID := youtubeVideoID(p.currentSong)
+	p.recQueue = p.recommendations(seedID)
+	if len(p.recQueue) == 0 && len(p.playlist) > 0 {
+		firstID := youtubeVideoID(&p.playlist[0])
+		if firstID != "" && firstID != seedID {
+			p.recQueue = p.recommendations(firstID)
+		}
 	}
 	if len(p.recQueue) == 0 {
 		return nil
@@ -216,6 +231,7 @@ func (p *player) finishPlaylist(message string) {
 	p.autoAdvanceArmed = false
 	p.playbackPending = false
 	p.streamFailRetries = 0
+	p.streamRetried = false
 	p.setPlaybackTitle("[]", "")
 	p.updateWindowsMedia("stopped")
 	fmt.Println(message)
@@ -258,6 +274,7 @@ func (p *player) preloadNext() {
 }
 
 func (p *player) advanceAutoNext(reason string) bool {
+	p.streamRetried = false
 	p.clearScreen()
 	fmt.Println(reason)
 	if !p.playNextWithFallback() {
@@ -279,6 +296,7 @@ func (p *player) autoNext(status *vlcStatus) bool {
 			p.autoAdvanceArmed = true
 			p.playbackPending = false
 			p.streamFailRetries = 0
+			p.streamRetried = false
 		}
 		return false
 	}
@@ -293,12 +311,21 @@ func (p *player) autoNext(status *vlcStatus) bool {
 	}
 	if p.playbackPending && time.Since(p.playbackStartedAt) >= 1500*time.Millisecond {
 		p.playbackPending = false
+		if !p.streamRetried && p.currentIndex >= 0 && p.currentIndex < len(p.playlist) {
+			p.streamRetried = true
+			p.clearScreen()
+			fmt.Println("Stream stopped unexpectedly. Retrying...")
+			if p.playSong(p.currentIndex) {
+				return true
+			}
+		}
 		canAdvance := p.autoRecommend || p.currentIndex+1 < len(p.playlist) || p.repeatPlaylist
 		if p.streamFailRetries < 2 && canAdvance {
 			p.streamFailRetries++
 			return p.advanceAutoNext("Stream stopped unexpectedly. Trying next...")
 		}
 		p.streamFailRetries = 0
+		p.streamRetried = false
 	}
 	return false
 }
