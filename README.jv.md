@@ -8,17 +8,17 @@ Pemuter musik YouTube nang terminal kanggo sing seneng ngrungokake lagu tanpa ka
 
 ## Penampakan
 
-### Cover Art ASCII, Lirik Mlaku & SponsorBlock (`Walkman Hitam`)
-![Walkman Cover Art lan Lirik](docs/screenshots/walkman-cover-lyrics.png)
+### Cover Art ASCII & SponsorBlock (`Walkman Hitam`)
+![Walkman Cover Art lan SponsorBlock](docs/screenshots/walkman-cover.png)
 
-### Walkman Hitam (`t 2`)
-![Walkman Hitam](docs/screenshots/walkman-hitam.jpg)
+### Walkman Hitam & Lirik Mlaku (`t 2`)
+![Walkman Hitam lan Lirik](docs/screenshots/walkman-hitam.png)
 
 ### Walkman Orange (`t 3`)
 ![Walkman Orange](docs/screenshots/walkman-orange.png)
 
 ### Original (`t 1`)
-![Original](docs/screenshots/original.jpg)
+![Original](docs/screenshots/original.png)
 
 ## Fitur Unggulan
 

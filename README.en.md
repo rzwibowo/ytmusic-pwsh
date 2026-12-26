@@ -6,17 +6,17 @@ A terminal-based YouTube music player with an interactive interface, headless pl
 
 ## Screenshots
 
-### ASCII Cover Art, Synced Lyrics & SponsorBlock (`Walkman Hitam`)
-![Walkman Cover Art and Lyrics](docs/screenshots/walkman-cover-lyrics.png)
+### ASCII Cover Art & SponsorBlock (`Walkman Hitam`)
+![Walkman Cover Art and SponsorBlock](docs/screenshots/walkman-cover.png)
 
-### Walkman Hitam (`t 2`)
-![Walkman Hitam](docs/screenshots/walkman-hitam.jpg)
+### Walkman Hitam & Synced Lyrics (`t 2`)
+![Walkman Hitam and Lyrics](docs/screenshots/walkman-hitam.png)
 
 ### Walkman Orange (`t 3`)
 ![Walkman Orange](docs/screenshots/walkman-orange.png)
 
 ### Original (`t 1`)
-![Original](docs/screenshots/original.jpg)
+![Original](docs/screenshots/original.png)
 
 ## Features
 

@@ -6,17 +6,17 @@ Pemutar musik YouTube berbasis terminal dengan antarmuka interaktif, playback he
 
 ## Tampilan
 
-### Cover Art ASCII, Lirik Tersinkronisasi & SponsorBlock (`Walkman Hitam`)
-![Walkman Cover Art dan Lirik](docs/screenshots/walkman-cover-lyrics.png)
+### Cover Art ASCII & SponsorBlock (`Walkman Hitam`)
+![Walkman Cover Art dan SponsorBlock](docs/screenshots/walkman-cover.png)
 
-### Walkman Hitam (`t 2`)
-![Walkman Hitam](docs/screenshots/walkman-hitam.jpg)
+### Walkman Hitam & Lirik Tersinkronisasi (`t 2`)
+![Walkman Hitam dan Lirik](docs/screenshots/walkman-hitam.png)
 
 ### Walkman Orange (`t 3`)
 ![Walkman Orange](docs/screenshots/walkman-orange.png)
 
 ### Original (`t 1`)
-![Original](docs/screenshots/original.jpg)
+![Original](docs/screenshots/original.png)
 
 ## Fitur
 
