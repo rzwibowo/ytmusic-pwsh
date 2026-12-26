@@ -504,6 +504,9 @@ func TestDefaultThemeLyricIconVisible(t *testing.T) {
 }
 
 func TestASCIIThumbnail(t *testing.T) {
+	if len(asciiRamp) < 60 {
+		t.Fatalf("len(asciiRamp) = %d, want >= 60 for detailed ASCII shading", len(asciiRamp))
+	}
 	chDark, _, _, _, _, _, _ := asciiCell(5, 5, 5)
 	chBright, fr, fg, fb, br, bg, bb := asciiCell(240, 120, 60)
 	chBlue, _, _, _, _, _, _ := asciiCell(20, 110, 220)
@@ -764,5 +767,24 @@ func TestSponsorBlockProgressBar(t *testing.T) {
 	offLine := p.playbackProgressLine(50, 150, 300, 44, false, p.theme())
 	if strings.Contains(offLine, "\u2592") {
 		t.Fatalf("progress line with SponsorBlock OFF still shows skip glyph: %q", offLine)
+	}
+}
+
+func TestThumbCommandsMatchF9(t *testing.T) {
+	p := &player{cfg: Config{DataDir: t.TempDir()}}
+	if !p.execute("thumb") || !p.autoThumbnail || p.blockThumbnail {
+		t.Fatalf("thumb toggle ON: autoThumbnail=%v blockThumbnail=%v", p.autoThumbnail, p.blockThumbnail)
+	}
+	if !p.execute("tb") || p.autoThumbnail {
+		t.Fatalf("tb toggle OFF: autoThumbnail=%v", p.autoThumbnail)
+	}
+	if !p.execute("thumbnail on") || !p.autoThumbnail {
+		t.Fatalf("thumbnail on: autoThumbnail=%v", p.autoThumbnail)
+	}
+	if !p.execute("thumb off") || p.autoThumbnail {
+		t.Fatalf("thumb off: autoThumbnail=%v", p.autoThumbnail)
+	}
+	if !p.execute("__toggle_autothumbnail") || !p.autoThumbnail {
+		t.Fatalf("__toggle_autothumbnail: autoThumbnail=%v", p.autoThumbnail)
 	}
 }

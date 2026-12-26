@@ -81,8 +81,8 @@ A terminal-based YouTube music player with an interactive interface, headless pl
 | `autorec on\|off` | — | Enable/disable Auto Recommendation |
 | `theme <1\|2\|3>` | `t` | Switch theme (`1` Original, `2` Walkman Hitam, `3` Walkman Orange) |
 | `lyrics` | `ly` | Show song lyrics |
-| `thumbnail` | `tb` | Show cover thumbnail |
-| `thumb ascii\|block` | — | Switch cover art mode (or `thumb` to toggle) |
+| `thumbnail` / `thumb` | `tb` | Toggle auto cover thumbnail (same as `F9`, or use `on\|off`) |
+| `thumb ascii\|block` | — | Switch cover art between ASCII art and block mode |
 | `now` | — | Show thumbnail and lyrics |
 | `status` / `cache` / `help` / `quit` | — | Playback status, cache usage, help, exit |
 

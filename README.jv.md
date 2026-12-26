@@ -83,8 +83,8 @@ Pemuter musik YouTube nang terminal kanggo sing seneng ngrungokake lagu tanpa ka
 | `autorec on\|off` | — | Uripke/pateni Auto Recommendation |
 | `theme <1\|2\|3>` | `t` | Ganti tema (`1` Original, `2` Walkman Hitam, `3` Walkman Orange) |
 | `lyrics` | `ly` | Tuduhake lirik lagu |
-| `thumbnail` | `tb` | Tuduhake gambar cover |
-| `thumb ascii\|block` | — | Ganti gaya cover art (utawa `thumb` tok dinggo toggle) |
+| `thumbnail` / `thumb` | `tb` | Uripke/pateni auto gambar cover (padha karo `F9`, utawa nganggo `on\|off`) |
+| `thumb ascii\|block` | — | Ganti gaya cover art antarane ASCII art karo blok warna |
 | `now` | — | Tuduhake cover art karo lirik bebarengan |
 | `status` / `cache` / `help` / `quit` | — | Cek status, isi cache, bantuan, metu saka aplikasi |
 

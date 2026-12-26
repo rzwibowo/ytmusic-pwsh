@@ -81,8 +81,8 @@ Pemutar musik YouTube berbasis terminal dengan antarmuka interaktif, playback he
 | `autorec on\|off` | — | Aktifkan/nonaktifkan Auto Recommendation |
 | `theme <1\|2\|3>` | `t` | Ganti tema (`1` Original, `2` Walkman Hitam, `3` Walkman Orange) |
 | `lyrics` | `ly` | Tampilkan lirik lagu |
-| `thumbnail` | `tb` | Tampilkan cover thumbnail |
-| `thumb ascii\|block` | — | Ubah mode cover art (atau `thumb` untuk toggle) |
+| `thumbnail` / `thumb` | `tb` | Toggle auto cover thumbnail (sama seperti `F9`, atau pakai `on\|off`) |
+| `thumb ascii\|block` | — | Ubah mode cover art antara ASCII art dan block |
 | `now` | — | Tampilkan thumbnail dan lirik |
 | `status` / `cache` / `help` / `quit` | — | Status playback, pemakaian cache, bantuan, keluar |
 

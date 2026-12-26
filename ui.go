@@ -854,7 +854,8 @@ func (p *player) showHelp() {
   theme <1|2|3>        (t) Switch theme (1: Original, 2: Walkman Hitam, 3: Walkman Orange)
   status               Show playback status
   lyrics               (ly) Show lyrics
-  thumbnail            (tb) Show cover thumbnail
+  thumbnail | thumb    (tb) Toggle auto cover thumbnail (same as F9)
+  thumb on|off         Enable or disable auto cover thumbnail
   thumb ascii|block    Switch cover art between ASCII art and blocks
   now                  Show thumbnail and lyrics
   cache                Show cache usage

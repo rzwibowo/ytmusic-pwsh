@@ -133,7 +133,7 @@ func main() {
 			break
 		}
 
-		if cleared && p.autoThumbnail && p.currentSong != nil && command != "thumbnail" && command != "now" && command != "quit" {
+		if cleared && p.autoThumbnail && p.currentSong != nil && command != "now" && command != "quit" {
 			p.showThumbnail()
 		}
 
@@ -149,6 +149,16 @@ func (p *player) clearScreen() {
 		_ = cmd.Run()
 	}
 	fmt.Print(p.theme().reset + "\x1b[2J\x1b[3J\x1b[H")
+}
+
+func (p *player) setAutoThumbnail(enabled bool) {
+	p.autoThumbnail = enabled
+	p.saveState()
+	if p.autoThumbnail {
+		fmt.Println("Auto Thumbnail (F9): ON")
+	} else {
+		fmt.Println("Auto Thumbnail (F9): OFF")
+	}
 }
 
 func (p *player) setTheme(mode int) {
@@ -232,14 +242,8 @@ func (p *player) execute(command string) bool {
 		} else {
 			fmt.Println("Interactive Lyrics (F6): OFF")
 		}
-	case lower == "__toggle_autothumbnail":
-		p.autoThumbnail = !p.autoThumbnail
-		p.saveState()
-		if p.autoThumbnail {
-			fmt.Println("Auto Thumbnail (F9): ON")
-		} else {
-			fmt.Println("Auto Thumbnail (F9): OFF")
-		}
+	case lower == "__toggle_autothumbnail" || lower == "thumbnail" || lower == "thumb":
+		p.setAutoThumbnail(!p.autoThumbnail)
 	case lower == "__toggle_theme":
 		next := (normalizeTheme(p.themeMode) % 3) + 1
 		p.setTheme(next)
@@ -365,31 +369,22 @@ func (p *player) execute(command string) bool {
 		p.showStatus()
 	case lower == "lyrics":
 		p.showLyrics()
-	case lower == "thumbnail":
-		p.showThumbnail()
-	case lower == "thumb":
-		p.blockThumbnail = !p.blockThumbnail
-		p.saveState()
-		if p.blockThumbnail {
-			fmt.Println("Thumbnail mode: Block")
-		} else {
-			fmt.Println("Thumbnail mode: ASCII")
-		}
-		if p.currentSong != nil {
-			p.showThumbnail()
-		}
+	case lower == "thumbnail on" || lower == "thumb on":
+		p.setAutoThumbnail(true)
+	case lower == "thumbnail off" || lower == "thumb off":
+		p.setAutoThumbnail(false)
 	case lower == "thumb ascii":
 		p.blockThumbnail = false
 		p.saveState()
 		fmt.Println("Thumbnail mode: ASCII")
-		if p.currentSong != nil {
+		if p.currentSong != nil && !p.autoThumbnail {
 			p.showThumbnail()
 		}
 	case lower == "thumb block":
 		p.blockThumbnail = true
 		p.saveState()
 		fmt.Println("Thumbnail mode: Block")
-		if p.currentSong != nil {
+		if p.currentSong != nil && !p.autoThumbnail {
 			p.showThumbnail()
 		}
 	case lower == "now":
@@ -611,6 +606,11 @@ func baseCommands() []string {
 		"status",
 		"lyrics",
 		"thumbnail",
+		"thumbnail on",
+		"thumbnail off",
+		"thumb",
+		"thumb on",
+		"thumb off",
 		"thumb ascii",
 		"thumb block",
 		"now",

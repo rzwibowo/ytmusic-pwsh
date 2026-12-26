@@ -63,7 +63,11 @@ func (p *player) showThumbnail() {
 	if song == nil {
 		return
 	}
-	path := p.thumbnailFile(song.ID)
+	id := youtubeVideoID(song)
+	if id == "" {
+		id = song.ID
+	}
+	path := p.thumbnailFile(id)
 	if path == "" {
 		fmt.Println("Could not load thumbnail")
 		return
@@ -156,23 +160,23 @@ func thumbnailPixelRGB(c interface{ RGBA() (uint32, uint32, uint32, uint32) }, o
 	return uint8(lum), uint8(lum * 48 / 100), uint8(lum * 5 / 100)
 }
 
-const asciiRamp = " .,:;+=*o#%&$@"
+const asciiRamp = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"
 
 func asciiCell(r, g, b uint8) (ch byte, fr, fg, fb, br, bg, bb uint8) {
 	lum := (299*int(r) + 587*int(g) + 114*int(b)) / 1000
 	maxRGB := maxInt(int(r), maxInt(int(g), int(b)))
 	if maxRGB < 18 {
-		return ' ', r, g, b, r / 2, g / 2, b / 2
+		return ' ', r, g, b, r / 3, g / 3, b / 3
 	}
 	intensity := (lum + maxRGB) / 2
 	idx := intensity * (len(asciiRamp) - 1) / 255
 	ch = asciiRamp[idx]
-	fr = uint8(minInt(255, int(r)*125/100+18))
-	fg = uint8(minInt(255, int(g)*125/100+18))
-	fb = uint8(minInt(255, int(b)*125/100+18))
-	br = uint8(int(r) * 60 / 100)
-	bg = uint8(int(g) * 60 / 100)
-	bb = uint8(int(b) * 60 / 100)
+	fr = uint8(minInt(255, int(r)*120/100+20))
+	fg = uint8(minInt(255, int(g)*120/100+20))
+	fb = uint8(minInt(255, int(b)*120/100+20))
+	br = uint8(int(r) * 35 / 100)
+	bg = uint8(int(g) * 35 / 100)
+	bb = uint8(int(b) * 35 / 100)
 	return ch, fr, fg, fb, br, bg, bb
 }
 
@@ -182,11 +186,9 @@ func sampleCellRGB(img image.Image, x, y, cols, rows int, amberTint bool) (uint8
 	x1 := maxInt(x0+1, b.Min.X+(x+1)*b.Dx()/cols)
 	y0 := b.Min.Y + y*b.Dy()/rows
 	y1 := maxInt(y0+1, b.Min.Y+(y+1)*b.Dy()/rows)
-	stepX := maxInt(1, (x1-x0)/3)
-	stepY := maxInt(1, (y1-y0)/3)
 	var sumR, sumG, sumB, count int
-	for py := y0; py < y1; py += stepY {
-		for px := x0; px < x1; px += stepX {
+	for py := y0; py < y1; py++ {
+		for px := x0; px < x1; px++ {
 			r, g, bb, _ := img.At(px, py).RGBA()
 			sumR += int(r >> 8)
 			sumG += int(g >> 8)
