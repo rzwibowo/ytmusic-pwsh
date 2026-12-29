@@ -3,9 +3,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -15,7 +17,11 @@ var (
 	procCreateJobObjectW         = kernel32.NewProc("CreateJobObjectW")
 	procSetInformationJobObject  = kernel32.NewProc("SetInformationJobObject")
 	procAssignProcessToJobObject = kernel32.NewProc("AssignProcessToJobObject")
+	procCreateMutexW             = kernel32.NewProc("CreateMutexW")
+	procCloseHandle              = kernel32.NewProc("CloseHandle")
 )
+
+const errorAlreadyExists = 183
 
 type ioCounters struct {
 	ReadOperationCount, WriteOperationCount, OtherOperationCount uint64
@@ -87,4 +93,28 @@ func attachProcessToJob(process *os.Process) error {
 
 func hideProcessWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+}
+
+func acquireInstanceLock(name string) (func(), bool, error) {
+	if name == "" {
+		name = "Local\\ytplayergo_instance"
+	}
+	ptr, err := syscall.UTF16PtrFromString(name)
+	if err != nil {
+		return nil, false, err
+	}
+	handle, _, callErr := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(ptr)))
+	if handle == 0 {
+		return nil, false, callErr
+	}
+	if errors.Is(callErr, syscall.Errno(errorAlreadyExists)) {
+		_, _, _ = procCloseHandle.Call(handle)
+		return nil, false, nil
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			_, _, _ = procCloseHandle.Call(handle)
+		})
+	}, true, nil
 }

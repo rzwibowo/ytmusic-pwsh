@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -74,6 +76,17 @@ func main() {
 			fmt.Println("Created", *configPath)
 		}
 	}
+
+	chosenPort, releaseLock, ok, err := acquirePortOrOfferAlternate(cfg.HTTPPort, os.Stdin, os.Stderr, acquireInstanceLock, isTCPPortFree)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Could not acquire instance lock:", err)
+		os.Exit(1)
+	}
+	if !ok {
+		return
+	}
+	cfg.HTTPPort = chosenPort
+	defer releaseLock()
 
 	p := &player{
 		cfg:           cfg,
@@ -198,6 +211,67 @@ func ensureDirectories(cfg Config) error {
 		}
 	}
 	return nil
+}
+
+func portLockName(port int) string {
+	return fmt.Sprintf("Local\\ytplayergo_port_%d", port)
+}
+
+func isTCPPortFree(port int) bool {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return false
+	}
+	_ = ln.Close()
+	return true
+}
+
+func acquirePortOrOfferAlternate(
+	port int,
+	in io.Reader,
+	out io.Writer,
+	tryLock func(string) (func(), bool, error),
+	portFree func(int) bool,
+) (int, func(), bool, error) {
+	release, acquired, err := tryLock(portLockName(port))
+	if err != nil {
+		return 0, nil, false, err
+	}
+	if acquired {
+		return port, release, true, nil
+	}
+
+	altPort := 0
+	var altRelease func()
+	limit := minInt(65535, port+100)
+	for candidate := port + 1; candidate <= limit; candidate++ {
+		if portFree != nil && !portFree(candidate) {
+			continue
+		}
+		r, got, lockErr := tryLock(portLockName(candidate))
+		if lockErr != nil {
+			return 0, nil, false, lockErr
+		}
+		if got {
+			altPort = candidate
+			altRelease = r
+			break
+		}
+	}
+	if altPort == 0 {
+		fmt.Fprintf(out, "ytplayer go sudah berjalan di port %d dan tidak ada port cadangan tersedia.\n", port)
+		return 0, nil, false, nil
+	}
+
+	fmt.Fprintf(out, "ytplayer go sudah berjalan di port %d.\nBuka instance baru di port %d? (y/N): ", port, altPort)
+	answer, _ := bufio.NewReader(in).ReadString('\n')
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	if answer != "y" && answer != "yes" {
+		altRelease()
+		fmt.Fprintln(out, "Dibatalkan. Gunakan jendela ytplayer yang sudah berjalan.")
+		return 0, nil, false, nil
+	}
+	return altPort, altRelease, true, nil
 }
 
 func (p *player) execute(command string) bool {

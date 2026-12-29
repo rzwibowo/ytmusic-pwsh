@@ -788,3 +788,60 @@ func TestThumbCommandsMatchF9(t *testing.T) {
 		t.Fatalf("__toggle_autothumbnail: autoThumbnail=%v", p.autoThumbnail)
 	}
 }
+
+func TestAcquireInstanceLock(t *testing.T) {
+	name := "Local\\ytplayergo_test_" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	release1, ok1, err := acquireInstanceLock(name)
+	if err != nil || !ok1 || release1 == nil {
+		t.Fatalf("first acquireInstanceLock() = (%v, %v, %v), want true", release1 != nil, ok1, err)
+	}
+	defer release1()
+
+	release2, ok2, err := acquireInstanceLock(name)
+	if err != nil || ok2 || release2 != nil {
+		t.Fatalf("second acquireInstanceLock() while held = (%v, %v, %v), want false", release2 != nil, ok2, err)
+	}
+
+	release1()
+	release3, ok3, err := acquireInstanceLock(name)
+	if err != nil || !ok3 || release3 == nil {
+		t.Fatalf("re-acquire after release = (%v, %v, %v), want true", release3 != nil, ok3, err)
+	}
+	release3()
+}
+
+func TestAcquirePortOrOfferAlternate(t *testing.T) {
+	held := map[string]bool{portLockName(9494): true}
+	tryLock := func(name string) (func(), bool, error) {
+		if held[name] {
+			return nil, false, nil
+		}
+		held[name] = true
+		return func() { delete(held, name) }, true, nil
+	}
+	portFree := func(port int) bool {
+		return port != 9495 // simulate 9495 already used by another app
+	}
+
+	var out strings.Builder
+	chosen, release, ok, err := acquirePortOrOfferAlternate(9494, strings.NewReader("n\n"), &out, tryLock, portFree)
+	if err != nil || ok || release != nil || chosen != 0 {
+		t.Fatalf("decline case = (%d, %v, %v, %v), want ok=false", chosen, release != nil, ok, err)
+	}
+	if !strings.Contains(out.String(), "port 9496") {
+		t.Fatalf("prompt output = %q, want mention of port 9496", out.String())
+	}
+	if held[portLockName(9496)] {
+		t.Fatalf("lock on 9496 was not released after user declined")
+	}
+
+	out.Reset()
+	chosen, release, ok, err = acquirePortOrOfferAlternate(9494, strings.NewReader("y\n"), &out, tryLock, portFree)
+	if err != nil || !ok || release == nil || chosen != 9496 {
+		t.Fatalf("accept case = (%d, %v, %v, %v), want port 9496", chosen, release != nil, ok, err)
+	}
+	if !held[portLockName(9496)] {
+		t.Fatalf("lock on 9496 not held after user accepted")
+	}
+	release()
+}
